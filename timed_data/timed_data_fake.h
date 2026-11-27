@@ -47,7 +47,11 @@ class FakeTimedData : public TimedData {
 
   scada::LocalizedText GetTitle() const override { return title; }
 
-  NodeRef GetNode() const override { return {}; }
+  NodeRef GetNode() const override { return node; }
+
+  // The node `GetNode` reports; null by default, as for a formula. Settable so
+  // a consumer that reads the node's properties (its limits) can be tested.
+  NodeRef node;
 
   // The value `GetDataValue` reports. Settable so a consumer can be shown a
   // new current value the way the real thing delivers one; note the fake
