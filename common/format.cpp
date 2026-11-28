@@ -6,6 +6,7 @@
 #include "model/node_id_util.h"
 #include "model/scada_node_ids.h"
 #include "scada/variant.h"
+#include <atomic>
 #include <charconv>
 #include <cmath>
 #include <cstdio>
@@ -70,6 +71,22 @@ void EscapeColoredString(std::u16string& str) {
   ReplaceSubstringsAfterOffset(&str, 0, amp, amp);
 }
 
+namespace {
+
+// A plain char rather than a provider: it is read for every formatted value,
+// and set once before any is formatted.
+std::atomic<char> g_display_decimal_separator{'.'};
+
+}  // namespace
+
+void SetDisplayDecimalSeparator(char separator) {
+  g_display_decimal_separator.store(separator, std::memory_order_relaxed);
+}
+
+char DisplayDecimalSeparator() {
+  return g_display_decimal_separator.load(std::memory_order_relaxed);
+}
+
 std::string FormatFloat(double val, const char* fmt) {
   size_t flen = strlen(fmt);
   size_t llen;  // left part len (before dot)
@@ -123,7 +140,13 @@ std::string FormatFloat(double val, const char* fmt) {
     }
   }
 
-  return std::string(buffer, n);
+  std::string text(buffer, n);
+  // snprintf writes the C locale's point; the display may want another.
+  if (const char separator = DisplayDecimalSeparator(); separator != '.') {
+    if (const size_t point = text.find('.'); point != std::string::npos)
+      text[point] = separator;
+  }
+  return text;
 }
 
 template <class T, class String>

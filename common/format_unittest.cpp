@@ -55,6 +55,18 @@ TEST(FormatFloat, NoDecimalPart) {
   EXPECT_EQ("10", FormatFloat(10.4, "0"));
 }
 
+// The client writes the interface language's separator; the Server and every
+// caller that sets nothing keep the point.
+TEST(FormatFloat, WritesTheDisplayDecimalSeparator) {
+  EXPECT_EQ(DisplayDecimalSeparator(), '.');
+  SetDisplayDecimalSeparator(',');
+  EXPECT_EQ("12,50", FormatFloat(12.5, "0.00"));
+  EXPECT_EQ("10,5", FormatFloat(10.5, "0.####"));
+  EXPECT_EQ("10", FormatFloat(10.0, "0.####"));
+  SetDisplayDecimalSeparator('.');
+  EXPECT_EQ("12.50", FormatFloat(12.5, "0.00"));
+}
+
 // StringToValue
 
 TEST(StringToValue, Test) {

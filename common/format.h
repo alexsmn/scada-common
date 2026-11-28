@@ -43,6 +43,16 @@ std::u16string DefaultOpenLabel();
 std::u16string EmptyDisplayName();
 std::u16string UnknownDisplayName();
 
+// The decimal separator FormatFloat writes. This library is shared with the
+// Server, whose event text keeps the point, so the default is '.'; the Qt
+// client sets ',' when its interface is Russian, so an operator reads «12,5»
+// in every value, limit and axis label. Set it once at startup; it is read per
+// call.
+void SetDisplayDecimalSeparator(char separator);
+char DisplayDecimalSeparator();
+
+// Formats `val` to the display format `fmt` («0.00», «0.##»), with the
+// separator DisplayDecimalSeparator() returns.
 std::string FormatFloat(double val, const char* fmt);
 
 // TODO: Move to a separate file.
