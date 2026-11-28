@@ -9,6 +9,7 @@
 #include "metrics/tracer.h"
 #include "opcua_bridge/service_conversion.h"
 
+#include "scada/connection_namespace_table.h"
 #include "scada/data_services.h"
 #include "scada/history_service.h"
 #include "scada/history_update_service.h"
@@ -295,6 +296,20 @@ class ClientHistoryServiceAdapter : public scada::HistoryService,
 ::DataServices CreateRemappingClientDataServices(
     std::shared_ptr<opcua::ClientSession> session,
     std::vector<std::string> local_namespace_uris,
+    Tracer& tracer = Tracer::None(),
+    SourceNamePacking packing = SourceNamePacking::kResolved);
+
+// As above, for one of several connections a client holds at once: the
+// client's index space is `local_table`, shared by every connection, and this
+// connection's namespaces are `connection`'s entries in it, so two servers
+// publishing the same URI get two local indexes and a local index names its
+// server (scada::ConnectionNamespaceTable). The overload above is this one with
+// a table of its own, seeded with `local_namespace_uris`, as the primary
+// connection.
+::DataServices CreateRemappingClientDataServices(
+    std::shared_ptr<opcua::ClientSession> session,
+    std::shared_ptr<scada::ConnectionNamespaceTable> local_table,
+    scada::ConnectionId connection,
     Tracer& tracer = Tracer::None(),
     SourceNamePacking packing = SourceNamePacking::kResolved);
 

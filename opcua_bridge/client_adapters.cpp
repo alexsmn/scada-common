@@ -372,13 +372,16 @@ namespace {
 class RemappingClientServices
     : public std::enable_shared_from_this<RemappingClientServices> {
  public:
-  RemappingClientServices(std::shared_ptr<opcua::ClientSession> session,
-                          ::DataServices inner,
-                          std::vector<std::string> local_uris,
-                          Tracer& tracer)
+  RemappingClientServices(
+      std::shared_ptr<opcua::ClientSession> session,
+      ::DataServices inner,
+      std::shared_ptr<scada::ConnectionNamespaceTable> local_table,
+      scada::ConnectionId connection,
+      Tracer& tracer)
       : session_{std::move(session)},
         inner_{std::move(inner)},
-        local_table_{std::move(local_uris)},
+        local_table_{std::move(local_table)},
+        connection_{connection},
         view_{*inner_.view_service_, remapper_},
         attribute_{*inner_.attribute_service_, remapper_},
         method_{*inner_.method_service_, remapper_},
@@ -390,7 +393,7 @@ class RemappingClientServices
         [this](bool connected, const auto&) {
           if (connected) {
             remapper_ = scada::aggregation::NamespaceRemapper::BuildByUri(
-                local_table_, session_->namespace_table().uris());
+                *local_table_, connection_, session_->namespace_table().uris());
           }
         });
   }
@@ -416,16 +419,13 @@ class RemappingClientServices
     // (kUnpublishedNamespaceIndex) and is refused there as an unknown node.
     services.namespace_index_for_uri_ =
         [self](std::string_view uri) -> std::optional<scada::NamespaceIndex> {
-      return self->local_table_.GetOrAdd(uri);
+      return self->local_table_->GetOrAdd(self->connection_, uri);
     };
     // Find, never add: an index the table holds is one it handed out, and an
     // index it does not hold names no namespace at all.
     services.namespace_uri_for_index_ =
         [self](scada::NamespaceIndex index) -> std::optional<std::string> {
-      const std::vector<std::string>& uris = self->local_table_.uris();
-      if (index >= uris.size())
-        return std::nullopt;
-      return uris[index];
+      return self->local_table_->UriOf(index);
     };
     return services;
   }
@@ -433,7 +433,8 @@ class RemappingClientServices
  private:
   std::shared_ptr<opcua::ClientSession> session_;
   ::DataServices inner_;
-  scada::aggregation::ProxyNamespaceTable local_table_;
+  const std::shared_ptr<scada::ConnectionNamespaceTable> local_table_;
+  const scada::ConnectionId connection_;
   scada::aggregation::NamespaceRemapper remapper_;
   scada::aggregation::RemappingViewService view_;
   scada::aggregation::RemappingAttributeService attribute_;
@@ -451,9 +452,22 @@ class RemappingClientServices
     std::vector<std::string> local_namespace_uris,
     Tracer& tracer,
     SourceNamePacking packing) {
+  return CreateRemappingClientDataServices(
+      std::move(session),
+      std::make_shared<scada::ConnectionNamespaceTable>(
+          std::move(local_namespace_uris)),
+      scada::kPrimaryConnection, tracer, packing);
+}
+
+::DataServices CreateRemappingClientDataServices(
+    std::shared_ptr<opcua::ClientSession> session,
+    std::shared_ptr<scada::ConnectionNamespaceTable> local_table,
+    scada::ConnectionId connection,
+    Tracer& tracer,
+    SourceNamePacking packing) {
   ::DataServices inner = CreateClientDataServices(session, tracer, packing);
   auto holder = std::make_shared<RemappingClientServices>(
-      std::move(session), std::move(inner), std::move(local_namespace_uris),
+      std::move(session), std::move(inner), std::move(local_table), connection,
       tracer);
   return holder->AsDataServices();
 }
