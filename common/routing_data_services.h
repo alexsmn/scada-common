@@ -12,6 +12,8 @@
 
 #include <map>
 #include <memory>
+#include <optional>
+#include <string_view>
 
 // The client's data services when it holds sessions to several servers at
 // once. Each request goes to the connection that owns its node, found by the
@@ -30,23 +32,44 @@
 //
 // With only the primary connection every request is forwarded whole, so a
 // single-server client behaves exactly as before.
+//
+// Each other connection appears as a root of its own: a node in a client-local
+// namespace (kServerRootsNamespaceUri), one per connection, that the primary's
+// RootFolder organizes. It stands for that server's ObjectsFolder, which is a
+// namespace-0 instance every server has and so cannot be told apart by its
+// NodeId: a Browse of the root is the connection's Browse of its i=85, and its
+// NodeClass, BrowseName and DisplayName are the connection's display name.
+// Namespace-0 instances below it (the server's Server object) are left out of
+// its Browse, since their NodeIds would reach the primary.
 class RoutingDataServices final : public scada::AttributeService,
                                   public scada::ViewService,
                                   public scada::MonitoredItemService,
                                   public scada::MethodService,
                                   public scada::HistoryService {
  public:
+  // The client-local namespace of the per-connection roots. It is registered
+  // in the table under kServerRootsOwner, which no real connection uses.
+  static constexpr std::string_view kServerRootsNamespaceUri =
+      "urn:telecontrol:client:server-roots";
+  static constexpr scada::ConnectionId kServerRootsOwner = 0xFFFFFFFFu;
+
   RoutingDataServices(
       AnyExecutor executor,
-      std::shared_ptr<const scada::ConnectionNamespaceTable> namespace_table);
+      std::shared_ptr<scada::ConnectionNamespaceTable> namespace_table);
   ~RoutingDataServices();
 
   RoutingDataServices(const RoutingDataServices&) = delete;
   RoutingDataServices& operator=(const RoutingDataServices&) = delete;
 
   // Registers `connection`'s services, replacing any it had. They must stay
-  // valid until RemoveConnection or this object's destruction.
-  void AddConnection(scada::ConnectionId connection, scada::services services);
+  // valid until RemoveConnection or this object's destruction. `display_name`
+  // names its root (ignored for the primary, which has none).
+  void AddConnection(scada::ConnectionId connection,
+                     scada::services services,
+                     scada::LocalizedText display_name = {});
+
+  // The root node standing for `connection`'s ObjectsFolder.
+  scada::NodeId ServerRootOf(scada::ConnectionId connection) const;
 
   // Forgets `connection`; its nodes then get Bad_Disconnected. Monitored
   // items already created on it keep the items its adapter made.
@@ -98,6 +121,7 @@ class RoutingDataServices final : public scada::AttributeService,
  private:
   struct Connection {
     scada::services services;
+    scada::LocalizedText display_name;
     // Creates this connection's single monitored items for the subscriptions
     // this object hands out.
     std::unique_ptr<scada::LegacyMonitoredItemAdapter> items;
@@ -110,11 +134,29 @@ class RoutingDataServices final : public scada::AttributeService,
   // The connection id ConnectionFor would pick.
   scada::ConnectionId OwnerOf(const scada::NodeId& node_id) const;
 
+  // The connection a server root stands for, or nullopt when `node_id` is not
+  // one.
+  std::optional<scada::ConnectionId> ServerRootConnection(
+      const scada::NodeId& node_id) const;
+
+  // Read and Browse of server roots, one owner part each.
+  scada::CoStatusOr<std::vector<scada::DataValue>> ReadServerRoots(
+      scada::ServiceContext context,
+      std::vector<scada::ReadValueId> inputs);
+  scada::CoStatusOr<std::vector<scada::BrowseResult>> BrowseServerRoots(
+      scada::ServiceContext context,
+      std::vector<scada::BrowseDescription> inputs);
+
+  // Adds the server roots to each RootFolder result of a Browse.
+  void AddServerRoots(const std::vector<scada::BrowseDescription>& inputs,
+                      std::vector<scada::BrowseResult>& results) const;
+
   std::shared_ptr<scada::MonitoredItem> CreateItem(
       const scada::ReadValueId& value_id,
       const scada::MonitoringParameters& params);
 
   const AnyExecutor executor_;
-  const std::shared_ptr<const scada::ConnectionNamespaceTable> namespace_table_;
+  const std::shared_ptr<scada::ConnectionNamespaceTable> namespace_table_;
+  const scada::NamespaceIndex server_roots_namespace_;
   std::map<scada::ConnectionId, Connection> connections_;
 };

@@ -2,6 +2,7 @@
 
 #include "base/test/awaitable_test.h"
 #include "base/test/test_executor.h"
+#include "scada/standard_node_ids.h"
 
 #include <gtest/gtest.h>
 
@@ -29,6 +30,12 @@ class FakeServer final : public scada::AttributeService,
     return {.attribute_service = this,
             .method_service = this,
             .view_service = this};
+  }
+
+  // Browse answers every node with these references besides the one to the
+  // node itself.
+  void SetChildren(std::vector<scada::ReferenceDescription> children) {
+    children_ = std::move(children);
   }
 
   // Makes every call fail as a whole with `status`.
@@ -74,8 +81,10 @@ class FakeServer final : public scada::AttributeService,
     std::vector<scada::BrowseResult> results;
     for (const scada::BrowseDescription& input : inputs) {
       batch.push_back(input.node_id);
-      results.push_back(
-          scada::BrowseResult{.references = {{.node_id = input.node_id}}});
+      scada::BrowseResult result{.references = {{.node_id = input.node_id}}};
+      result.references.insert(result.references.end(), children_.begin(),
+                               children_.end());
+      results.push_back(std::move(result));
     }
     batches_.push_back(std::move(batch));
     co_return results;
@@ -98,6 +107,7 @@ class FakeServer final : public scada::AttributeService,
  private:
   const std::string name_;
   std::optional<scada::StatusCode> failure_;
+  std::vector<scada::ReferenceDescription> children_;
   std::vector<std::vector<scada::NodeId>> batches_;
 };
 
@@ -231,6 +241,79 @@ TEST_F(RoutingDataServicesTest, AsServicesHandsOutThePrimarysSession) {
   const scada::services services = routing_.as_services();
   EXPECT_EQ(services.attribute_service, &routing_);
   EXPECT_EQ(services.session_service, nullptr);  // the fake has none
+}
+
+TEST_F(RoutingDataServicesTest, WithOneConnectionTheRootFolderGainsNothing) {
+  const auto results = WaitAwaitable(
+      executor_, routing_.Browse({}, {{.node_id = {scada::id::RootFolder}}}));
+  ASSERT_TRUE(results.ok());
+  EXPECT_EQ((*results)[0].references.size(), 1u);  // the fake's self-reference
+}
+
+TEST_F(RoutingDataServicesTest, EveryOtherServerIsARootOfTheRootFolder) {
+  routing_.AddConnection(kSecond, second_.services(), u"Plant B");
+  const auto results = WaitAwaitable(
+      executor_, routing_.Browse({}, {{.node_id = {scada::id::RootFolder}}}));
+  ASSERT_TRUE(results.ok());
+  const auto& references = (*results)[0].references;
+  ASSERT_EQ(references.size(), 2u);
+  EXPECT_EQ(references[1].node_id, routing_.ServerRootOf(kSecond));
+  EXPECT_EQ(references[1].reference_type_id,
+            scada::NodeId{scada::id::Organizes});
+  EXPECT_EQ(references[1].display_name, scada::LocalizedText{u"Plant B"});
+}
+
+TEST_F(RoutingDataServicesTest, ARootIsBrowsedAsItsServersObjectsFolder) {
+  routing_.AddConnection(kSecond, second_.services(), u"Plant B");
+  second_.SetChildren(
+      {{.reference_type_id = {scada::id::Organizes},
+        .node_id = {1u, second_ts_}},
+       {.reference_type_id = {scada::id::Organizes}, .node_id = {2253u, 0}},
+       {.reference_type_id = {scada::id::HasTypeDefinition},
+        .node_id = {scada::id::FolderType}}});
+  const auto results = WaitAwaitable(
+      executor_,
+      routing_.Browse({}, {{.node_id = routing_.ServerRootOf(kSecond)}}));
+  ASSERT_TRUE(results.ok());
+  ASSERT_EQ(second_.batches().size(), 1u);
+  EXPECT_EQ(second_.batches()[0][0], scada::NodeId{scada::id::ObjectsFolder});
+  // Its own node and its Server object (namespace 0) are left out; its child
+  // and its type definition stay.
+  const auto& references = (*results)[0].references;
+  ASSERT_EQ(references.size(), 2u);
+  EXPECT_EQ(references[0].node_id, (scada::NodeId{1u, second_ts_}));
+  EXPECT_EQ(references[1].node_id, scada::NodeId{scada::id::FolderType});
+  EXPECT_TRUE(primary_.batches().empty());
+}
+
+TEST_F(RoutingDataServicesTest, ARootIsNamedByItsConnection) {
+  routing_.AddConnection(kSecond, second_.services(), u"Plant B");
+  const scada::NodeId root = routing_.ServerRootOf(kSecond);
+  const auto values = WaitAwaitable(
+      executor_,
+      routing_.Read(
+          {},
+          {{.node_id = root, .attribute_id = scada::AttributeId::DisplayName},
+           {.node_id = root, .attribute_id = scada::AttributeId::NodeClass},
+           {.node_id = root,
+            .attribute_id = scada::AttributeId::Description}}));
+  ASSERT_TRUE(values.ok());
+  EXPECT_EQ((*values)[0].value.get_or(scada::LocalizedText{}),
+            scada::LocalizedText{u"Plant B"});
+  EXPECT_EQ((*values)[1].value.get_or(0),
+            static_cast<int>(scada::NodeClass::Object));
+  // Anything else is read from the server's ObjectsFolder.
+  ASSERT_EQ(second_.batches().size(), 1u);
+  EXPECT_EQ(second_.batches()[0][0], scada::NodeId{scada::id::ObjectsFolder});
+}
+
+TEST_F(RoutingDataServicesTest, AnUnregisteredServersRootIsDisconnected) {
+  const auto values = WaitAwaitable(
+      executor_,
+      routing_.Read({}, {{.node_id = routing_.ServerRootOf(kSecond),
+                          .attribute_id = scada::AttributeId::DisplayName}}));
+  ASSERT_TRUE(values.ok());
+  EXPECT_EQ((*values)[0].status_code, scada::StatusCode::Bad_Disconnected);
 }
 
 }  // namespace
