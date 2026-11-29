@@ -52,6 +52,12 @@ struct EventAckQueueContext {
   scada::MethodService& method_service_;
   // Optional. Without it a refusal is only logged.
   EventAckFailedHandler ack_failed_handler_ = {};
+  // XORed into every event id this connection's server sends, and out of it
+  // again on the way back, so that the event ids of several servers merged in
+  // one alarm list stay distinct (MultiNodeEventProvider). XOR is its own
+  // inverse, so a server id with bits set where the tag has them still round
+  // trips. 0 for a client with one server.
+  scada::EventId event_id_tag_ = 0;
 };
 
 class EventAckQueue : private EventAckQueueContext {

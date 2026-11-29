@@ -222,3 +222,28 @@ TEST_F(EventAckQueueTest, ResetReportsAckingFinished) {
 
   EXPECT_THAT(reported, ElementsAre(true, false));
 }
+
+// A tagged queue (one server among several in one alarm list) holds the
+// tagged id but sends its server the server's own id.
+TEST_F(EventAckQueueTest, ATaggedIdIsSentAsTheServersOwn) {
+  constexpr scada::EventId kTag = scada::EventId{2} << 56;
+  EventAckQueue queue{EventAckQueueContext{
+      .logger_ = std::make_shared<BoostLogger>(LOG_NAME("Test")),
+      .executor_ = executor_,
+      .method_service_ = method_service_,
+      .event_id_tag_ = kTag}};
+  queue.OnChannelOpened(
+      scada::ServiceContext{}.with_user_id(scada::NodeId{scada::id::Server}));
+
+  EXPECT_CALL(
+      method_service_,
+      Call(_, _, ArgumentsContainEventIds(std::vector<scada::EventId>{42}), _))
+      .WillOnce(
+          [](auto, auto, auto, auto) { return scada::MakeMethodCallResult(); });
+
+  queue.Ack(42 ^ kTag);
+  DrainExecutor();
+  EXPECT_TRUE(queue.IsAcking());
+  queue.OnAcked(42 ^ kTag);
+  EXPECT_FALSE(queue.IsAcking());
+}

@@ -141,13 +141,12 @@ void EventFetcher::OnEventNotification(scada::Status status, std::any event) {
   // type are ignored.
   if (auto* system_event = std::any_cast<scada::Event>(&event)) {
     received_event_ = true;
-    if (foreign_server_) {
-      const scada::Event prepared =
-          PrepareForeignCondition(std::move(*system_event));
-      OnSystemEvents({&prepared, 1});
-    } else {
-      OnSystemEvents({system_event, 1});
-    }
+    // The wire id goes into foreign_event_id before the tag is applied.
+    scada::Event local = foreign_server_
+                             ? PrepareForeignCondition(std::move(*system_event))
+                             : std::move(*system_event);
+    local.event_id ^= event_id_tag_;
+    OnSystemEvents({&local, 1});
   }
 }
 
@@ -365,5 +364,7 @@ void EventFetcher::OnHistoryReadEventsComplete(
   // fetcher has no error surface and simply leaves the view unchanged.
   if (!result.ok())
     return;
+  for (scada::Event& event : result->events)
+    event.event_id ^= event_id_tag_;
   OnSystemEvents(std::move(result->events));
 }

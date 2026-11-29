@@ -73,10 +73,14 @@ void EventAckQueue::AckPendingEvents() {
               // through OnAcked. A refusal does not, so it has to be reported
               // from the call's own result or the operator never learns of it
               // (backlog 848).
+              // The server knows its own ids, not the tagged ones.
+              std::vector<scada::EventId> wire_ids = event_ids;
+              for (scada::EventId& id : wire_ids)
+                id ^= event_id_tag_;
               auto result = co_await method_service_.Call(
                   scada::id::Server,
                   scada::id::AcknowledgeableConditionType_Acknowledge,
-                  {event_ids, scada::Now()}, std::move(context));
+                  {wire_ids, scada::Now()}, std::move(context));
               if (!result.ok()) {
                 OnAckFailed(event_ids, result.status());
               }

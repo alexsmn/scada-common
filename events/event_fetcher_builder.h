@@ -29,6 +29,9 @@ struct EventFetcherBuilder {
 
   // Optional: told when the Server refuses an acknowledgement.
   EventAckFailedHandler ack_failed_handler_ = {};
+  // EventFetcherContext::event_id_tag_: nonzero for every server but one of
+  // a client that merges several servers' alarms.
+  scada::EventId event_id_tag_ = 0;
 };
 
 struct CoroutineEventFetcherBuilder {
