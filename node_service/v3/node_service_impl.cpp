@@ -345,6 +345,13 @@ void NodeServiceImpl::SpawnFetch(const scada::NodeId& node_id,
                 co_return;
               if (node_state.ok()) {
                 ProcessFetchedNodes({std::move(*node_state)});
+              } else if (node_state.status().code() ==
+                         scada::StatusCode::Bad_Disconnected) {
+                // The node's server is down, which is not the node being
+                // missing: kept for RetryDisconnectedFetches.
+                auto& parked = disconnected_fetch_nodes_[node_id];
+                parked.status |= NodeFetchStatus::NodeOnly;
+                parked.model = std::move(pin);
               } else {
                 ProcessFetchErrors({{node_id, node_state.status()}});
               }
@@ -375,6 +382,12 @@ void NodeServiceImpl::SpawnFetch(const scada::NodeId& node_id,
               }
               if (references.ok()) {
                 ProcessFetchedChildren(node_id, std::move(*references));
+              } else if (references.status().code() ==
+                         scada::StatusCode::Bad_Disconnected) {
+                children_fetch_in_flight_.erase(node_id);
+                auto& parked = disconnected_fetch_nodes_[node_id];
+                parked.status |= NodeFetchStatus::ChildrenOnly;
+                parked.model = std::move(pin);
               } else {
                 children_fetch_in_flight_.erase(node_id);
                 ProcessFetchErrors({{node_id, references.status()}});
@@ -442,6 +455,13 @@ void NodeServiceImpl::OnChannelOpened() {
   pending_fetch_nodes_.clear();
 
   for (auto& [node_id, pending] : pending_fetch_nodes)
+    SpawnFetch(node_id, pending.status, std::move(pending.model));
+}
+
+void NodeServiceImpl::RetryDisconnectedFetches() {
+  auto parked = std::move(disconnected_fetch_nodes_);
+  disconnected_fetch_nodes_.clear();
+  for (auto& [node_id, pending] : parked)
     SpawnFetch(node_id, pending.status, std::move(pending.model));
 }
 

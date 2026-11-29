@@ -2,6 +2,7 @@
 
 #include "base/test/awaitable_test.h"
 #include "base/test/test_executor.h"
+#include "scada/session_service_mock.h"
 #include "scada/standard_node_ids.h"
 
 #include <gtest/gtest.h>
@@ -314,6 +315,31 @@ TEST_F(RoutingDataServicesTest, AnUnregisteredServersRootIsDisconnected) {
                           .attribute_id = scada::AttributeId::DisplayName}}));
   ASSERT_TRUE(values.ok());
   EXPECT_EQ((*values)[0].status_code, scada::StatusCode::Bad_Disconnected);
+}
+
+// Another connection that has not signed in yet is answered Bad_Disconnected
+// without being asked, whatever its own stack would say, so a consumer can
+// wait it out (NodeService::RetryDisconnectedFetches).
+TEST_F(RoutingDataServicesTest, AnotherConnectionNotSignedInIsDisconnected) {
+  testing::NiceMock<scada::MockSessionService> session;
+  ON_CALL(session, IsConnected(testing::_))
+      .WillByDefault(testing::Return(false));
+  scada::services services = second_.services();
+  services.session_service = &session;
+  routing_.AddConnection(kSecond, services);
+
+  const auto values = WaitAwaitable(
+      executor_, routing_.Read({}, {{.node_id = {1u, second_ts_}}}));
+  ASSERT_FALSE(values.ok());
+  EXPECT_EQ(values.status().code(), scada::StatusCode::Bad_Disconnected);
+  EXPECT_TRUE(second_.batches().empty());
+
+  ON_CALL(session, IsConnected(testing::_))
+      .WillByDefault(testing::Return(true));
+  const auto later = WaitAwaitable(
+      executor_, routing_.Read({}, {{.node_id = {1u, second_ts_}}}));
+  ASSERT_TRUE(later.ok());
+  EXPECT_EQ(second_.batches().size(), 1u);
 }
 
 }  // namespace

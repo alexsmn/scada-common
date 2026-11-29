@@ -391,6 +391,45 @@ TEST(MasterDataServicesTest, CoroutineSessionFacadeDelegatesSessionState) {
   EXPECT_EQ(coroutine_session.GetSessionDebugger(), nullptr);
 }
 
+// A dropped session makes every value it delivered stale, so the items say
+// so rather than keep showing the last good value until it reconnects. A
+// client watching several servers relies on this to tell which values are
+// still live.
+TEST(MasterDataServicesTest, ALostSessionMarksItsValuesDisconnected) {
+  TestExecutor executor;
+  MasterDataServices services{executor};
+  auto session_service =
+      std::make_shared<testing::NiceMock<scada::MockSessionService>>();
+  scada::SessionService::SessionStateChangedCallback session_state_changed;
+  EXPECT_CALL(*session_service, SubscribeSessionStateChanged(_))
+      .WillOnce(testing::DoAll(testing::SaveArg<0>(&session_state_changed),
+                               testing::Return(testing::ByMove(
+                                   boost::signals2::scoped_connection{}))));
+  DataServices data_services;
+  data_services.session_service_ = session_service;
+  services.SetServices(std::move(data_services));
+  ASSERT_TRUE(session_state_changed);
+
+  scada::LegacyMonitoredItemAdapter adapter{executor, services};
+  std::shared_ptr<scada::MonitoredItem> item = adapter.CreateMonitoredItem(
+      scada::ReadValueId{.node_id = scada::NodeId{1, 2},
+                         .attribute_id = scada::AttributeId::Value},
+      {});
+  ASSERT_TRUE(item);
+  std::vector<scada::StatusCode> statuses;
+  item->Subscribe(scada::DataChangeHandler{[&](const scada::DataValue& value) {
+    statuses.push_back(value.status_code);
+  }});
+  executor.Poll();
+  statuses.clear();
+
+  session_state_changed(false, scada::StatusCode::Bad_Disconnected);
+  executor.Poll();
+
+  EXPECT_THAT(statuses,
+              testing::Contains(scada::StatusCode::Uncertain_Disconnected));
+}
+
 TEST(MasterDataServicesTest, DataServicesCoroutineSlotsDriveAggregateApis) {
   TestExecutor executor;
   MasterDataServices services{executor};

@@ -229,6 +229,100 @@ TEST(V3NodeServiceScadaNodeTest, UsesContextClientServices) {
 // over after destruction so that touching it fails here rather than by luck;
 // the client's foreign display E2E crashed exactly so in
 // NodeServiceImpl::ProcessFetchErrors before the fix.
+namespace v3 {
+
+// A server that is down until told otherwise: every fetch answers
+// Bad_Disconnected, as the client's router does for a connection not up yet.
+class SwitchableNodeFetcher final : public NodeFetcher {
+ public:
+  explicit SwitchableNodeFetcher(TestAddressSpace& address_space)
+      : up_{address_space} {}
+
+  void SetUp(bool up) { is_up_ = up; }
+
+  scada::CoStatusOr<scada::NodeState> FetchNode(
+      const scada::NodeId& node_id) override {
+    if (!is_up_)
+      co_return scada::StatusCode::Bad_Disconnected;
+    co_return co_await up_.FetchNode(node_id);
+  }
+
+  scada::CoStatusOr<scada::ReferenceDescriptions> FetchChildren(
+      const scada::NodeId& node_id) override {
+    if (!is_up_)
+      co_return scada::StatusCode::Bad_Disconnected;
+    co_return co_await up_.FetchChildren(node_id);
+  }
+
+ private:
+  TestNodeFetcher up_;
+  bool is_up_ = false;
+};
+
+}  // namespace v3
+
+// A node of a server that was down when it was first asked for is not failed:
+// it loads once the server is up and RetryDisconnectedFetches runs
+// (docs/product/qt-client-multi-server.md, phase 3).
+TEST(V3NodeServiceRetryTest, ADisconnectedFetchLoadsOnRetry) {
+  TestExecutor executor;
+  auto address_space = std::make_shared<TestAddressSpace>();
+  NiceMock<scada::MockMonitoredItemService> monitored_item_service;
+  auto fetcher = std::make_shared<v3::SwitchableNodeFetcher>(*address_space);
+  v3::NodeServiceImpl node_service{v3::NodeServiceImplContext{
+      .executor_ = executor,
+      .monitored_item_service_ = monitored_item_service,
+      .node_fetcher_ = fetcher,
+      .view_events_provider_ = [](scada::ViewEvents&) {
+        return std::make_unique<IViewEventsSubscription>();
+      }}};
+  node_service.OnChannelOpened();
+  const auto drain = [&] {
+    for (size_t i = 0; i < 100 && executor.GetTaskCount() != 0; ++i)
+      executor.Poll();
+  };
+  drain();
+
+  NodeRef node = node_service.GetNode(address_space->kTestNode1Id);
+  node.StartFetch(NodeFetchStatus::NodeOnly);
+  drain();
+  // Not failed: still waiting.
+  EXPECT_FALSE(node.fetched());
+
+  node_service.RetryDisconnectedFetches();  // still down: parked again
+  drain();
+  EXPECT_FALSE(node.fetched());
+
+  fetcher->SetUp(true);
+  node_service.RetryDisconnectedFetches();
+  drain();
+  EXPECT_TRUE(node.fetched());
+  EXPECT_TRUE(node.status());
+}
+
+// A node the server does not have still fails at once.
+TEST(V3NodeServiceRetryTest, AMissingNodeStillFails) {
+  TestExecutor executor;
+  auto address_space = std::make_shared<TestAddressSpace>();
+  NiceMock<scada::MockMonitoredItemService> monitored_item_service;
+  auto fetcher = std::make_shared<v3::SwitchableNodeFetcher>(*address_space);
+  fetcher->SetUp(true);
+  v3::NodeServiceImpl node_service{v3::NodeServiceImplContext{
+      .executor_ = executor,
+      .monitored_item_service_ = monitored_item_service,
+      .node_fetcher_ = fetcher,
+      .view_events_provider_ = [](scada::ViewEvents&) {
+        return std::make_unique<IViewEventsSubscription>();
+      }}};
+  node_service.OnChannelOpened();
+  NodeRef node = node_service.GetNode(scada::NodeId{987654, 1});
+  node.StartFetch(NodeFetchStatus::NodeOnly);
+  for (size_t i = 0; i < 100 && executor.GetTaskCount() != 0; ++i)
+    executor.Poll();
+  EXPECT_TRUE(node.fetched());
+  EXPECT_FALSE(node.status());
+}
+
 TEST(V3NodeServiceLifetimeTest, AFetchCompletingAfterDestructionDoesNothing) {
   TestExecutor executor;
   auto address_space = std::make_shared<TestAddressSpace>();

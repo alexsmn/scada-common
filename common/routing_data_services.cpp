@@ -3,6 +3,7 @@
 #include "base/utf_convert.h"
 #include "scada/co_result.h"
 #include "scada/item_factory_subscription.h"
+#include "scada/session_service.h"
 #include "scada/standard_node_ids.h"
 
 #include <charconv>
@@ -151,10 +152,27 @@ scada::ConnectionId RoutingDataServices::OwnerOf(
       .value_or(scada::kPrimaryConnection);
 }
 
+bool RoutingDataServices::Reachable(scada::ConnectionId connection) const {
+  const auto it = connections_.find(connection);
+  if (it == connections_.end())
+    return false;
+  // The primary's own requests are held back by its consumers until it is
+  // connected, as with one server. Another connection's session answers a
+  // request sent before it signs in with whatever its stack says; the router
+  // answers Bad_Disconnected for it, which a consumer can wait out
+  // (NodeService::RetryDisconnectedFetches).
+  if (connection == scada::kPrimaryConnection)
+    return true;
+  const scada::SessionService* session = it->second.services.session_service;
+  return !session || session->IsConnected();
+}
+
 RoutingDataServices::Connection* RoutingDataServices::ConnectionFor(
     const scada::NodeId& node_id) {
-  const auto it = connections_.find(OwnerOf(node_id));
-  return it == connections_.end() ? nullptr : &it->second;
+  const scada::ConnectionId owner = OwnerOf(node_id);
+  if (!Reachable(owner))
+    return nullptr;
+  return &connections_.find(owner)->second;
 }
 
 scada::CoStatusOr<std::vector<scada::DataValue>> RoutingDataServices::Read(
@@ -166,7 +184,7 @@ scada::CoStatusOr<std::vector<scada::DataValue>> RoutingDataServices::Read(
         return OwnerOf(input.node_id);
       },
       [this](scada::ConnectionId id) {
-        return id == kServerRootsOwner || connections_.contains(id);
+        return id == kServerRootsOwner || Reachable(id);
       },
       [this, context](scada::ConnectionId id,
                       std::vector<scada::ReadValueId> part) {
@@ -186,7 +204,7 @@ scada::CoStatusOr<std::vector<scada::StatusCode>> RoutingDataServices::Write(
   co_return co_await RouteBatch<scada::WriteValue, scada::StatusCode>(
       std::move(inputs),
       [this](const scada::WriteValue& input) { return OwnerOf(input.node_id); },
-      [this](scada::ConnectionId id) { return connections_.contains(id); },
+      [this](scada::ConnectionId id) { return Reachable(id); },
       [this, context](scada::ConnectionId id,
                       std::vector<scada::WriteValue> part) {
         return connections_.at(id).services.attribute_service->Write(
@@ -206,7 +224,7 @@ scada::CoStatusOr<std::vector<scada::BrowseResult>> RoutingDataServices::Browse(
             return OwnerOf(input.node_id);
           },
           [this](scada::ConnectionId id) {
-            return id == kServerRootsOwner || connections_.contains(id);
+            return id == kServerRootsOwner || Reachable(id);
           },
           [this, context](scada::ConnectionId id,
                           std::vector<scada::BrowseDescription> part) {
@@ -359,7 +377,7 @@ RoutingDataServices::TranslateBrowsePaths(
   co_return co_await RouteBatch<scada::BrowsePath, scada::BrowsePathResult>(
       std::move(inputs),
       [this](const scada::BrowsePath& input) { return OwnerOf(input.node_id); },
-      [this](scada::ConnectionId id) { return connections_.contains(id); },
+      [this](scada::ConnectionId id) { return Reachable(id); },
       [this, context](scada::ConnectionId id,
                       std::vector<scada::BrowsePath> part) {
         return connections_.at(id).services.view_service->TranslateBrowsePaths(
@@ -385,10 +403,12 @@ RoutingDataServices::CreateSubscription(
 std::shared_ptr<scada::MonitoredItem> RoutingDataServices::CreateItem(
     const scada::ReadValueId& value_id,
     const scada::MonitoringParameters& params) {
-  Connection* connection = ConnectionFor(value_id.node_id);
-  if (!connection || !connection->items)
+  // Registered is enough: a connection's MasterDataServices keeps an item made
+  // while it is down and subscribes it when it connects.
+  const auto it = connections_.find(OwnerOf(value_id.node_id));
+  if (it == connections_.end() || !it->second.items)
     return nullptr;
-  return connection->items->CreateMonitoredItem(value_id, params);
+  return it->second.items->CreateMonitoredItem(value_id, params);
 }
 
 scada::CoStatusOr<scada::CallResult> RoutingDataServices::Call(

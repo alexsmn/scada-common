@@ -29,6 +29,13 @@ class NodeService {
   // its node fetch, matching the pre-cursor GetNode side effects.
   virtual NodeRef GetNode(const scada::NodeId& node_id) = 0;
 
+  // Runs again every fetch that failed because the server holding its node
+  // was disconnected (Bad_Disconnected). A client holding several server
+  // connections calls it when one of them connects: a node of a server that
+  // was down when it was first asked for then loads instead of staying failed.
+  // The default does nothing.
+  virtual void RetryDisconnectedFetches() {}
+
   // --- Per-node operations (invoked by NodeRef with its stored node id). ---
   // These may create/touch the internal cache entry, so they are non-const.
 
@@ -45,10 +52,11 @@ class NodeService {
 
   virtual NodeRef GetDataType(const scada::NodeId& node_id) = 0;
 
-  virtual NodeRef::Reference GetReference(const scada::NodeId& node_id,
-                                          const scada::NodeId& reference_type_id,
-                                          bool forward,
-                                          const scada::NodeId& target_id) = 0;
+  virtual NodeRef::Reference GetReference(
+      const scada::NodeId& node_id,
+      const scada::NodeId& reference_type_id,
+      bool forward,
+      const scada::NodeId& target_id) = 0;
   virtual std::vector<NodeRef::Reference> GetReferences(
       const scada::NodeId& node_id,
       const scada::NodeId& reference_type_id,
@@ -57,12 +65,14 @@ class NodeService {
   virtual NodeRef GetTarget(const scada::NodeId& node_id,
                             const scada::NodeId& reference_type_id,
                             bool forward) = 0;
-  virtual std::vector<NodeRef> GetTargets(const scada::NodeId& node_id,
-                                          const scada::NodeId& reference_type_id,
-                                          bool forward) = 0;
+  virtual std::vector<NodeRef> GetTargets(
+      const scada::NodeId& node_id,
+      const scada::NodeId& reference_type_id,
+      bool forward) = 0;
 
-  virtual NodeRef GetAggregate(const scada::NodeId& node_id,
-                               const scada::NodeId& aggregate_declaration_id) = 0;
+  virtual NodeRef GetAggregate(
+      const scada::NodeId& node_id,
+      const scada::NodeId& aggregate_declaration_id) = 0;
   virtual NodeRef GetChild(const scada::NodeId& node_id,
                            const scada::QualifiedName& child_name) = 0;
 
@@ -72,14 +82,15 @@ class NodeService {
   // An active subscription keeps the node resident for the lifetime of the
   // returned connection.
 
-  [[nodiscard]] virtual boost::signals2::scoped_connection SubscribeModelChanged(
-      const scada::NodeId& node_id, const ModelChangedCallback& callback) = 0;
   [[nodiscard]] virtual boost::signals2::scoped_connection
-  SubscribeNodeSemanticChanged(
-      const scada::NodeId& node_id,
-      const NodeSemanticChangedCallback& callback) = 0;
+  SubscribeModelChanged(const scada::NodeId& node_id,
+                        const ModelChangedCallback& callback) = 0;
+  [[nodiscard]] virtual boost::signals2::scoped_connection
+  SubscribeNodeSemanticChanged(const scada::NodeId& node_id,
+                               const NodeSemanticChangedCallback& callback) = 0;
   [[nodiscard]] virtual boost::signals2::scoped_connection SubscribeNodeFetched(
-      const scada::NodeId& node_id, const NodeFetchedCallback& callback) = 0;
+      const scada::NodeId& node_id,
+      const NodeFetchedCallback& callback) = 0;
   [[nodiscard]] virtual boost::signals2::scoped_connection
   SubscribeNodeStateChanged(const scada::NodeId& node_id,
                             const NodeStateChangedCallback& callback) = 0;

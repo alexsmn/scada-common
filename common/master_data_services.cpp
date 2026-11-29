@@ -85,6 +85,19 @@ class MasterDataServices::MasterMonitoredItem : public scada::MonitoredItem {
     // TODO: Notify data change?
   }
 
+  // The session dropped. The underlying item stays, since the session
+  // restores its subscriptions when it reconnects and the item reports the
+  // fresh value then; until then the last value is no longer current.
+  void OnSessionLost() {
+    if (!handler_.has_value())
+      return;
+    if (const auto* data_change_handler =
+            std::get_if<scada::DataChangeHandler>(&*handler_)) {
+      (*data_change_handler)(
+          {scada::StatusCode::Uncertain_Disconnected, scada::Now()});
+    }
+  }
+
   void DestroyOwner() { owner_ = nullptr; }
 
  private:
@@ -189,6 +202,10 @@ void MasterDataServices::SetServices(DataServices&& services) {
       session_state_changed_connection_ =
           session_service_->SubscribeSessionStateChanged(
               [this](bool connected, const scada::Status& status) {
+                if (!connected) {
+                  for (auto* monitored_item : monitored_items_)
+                    monitored_item->OnSessionLost();
+                }
                 session_state_changed_signal_(connected, status);
               });
     }

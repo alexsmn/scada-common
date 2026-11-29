@@ -26,7 +26,8 @@
 //
 // - A node in the shared OPC UA namespace, or in an index no connection owns,
 //   goes to the primary connection, as it did when there was only one.
-// - A node whose owner is known but not connected gets Bad_Disconnected.
+// - A node whose owner is not registered, or is another connection whose
+//   session is not connected yet, gets Bad_Disconnected.
 // - Sessions and node management are the primary's: as_services() hands out
 //   the primary's own SessionService and NodeManagementService.
 //
@@ -130,6 +131,11 @@ class RoutingDataServices final : public scada::AttributeService,
   // The connection that owns `node_id`, or nullptr when that connection is not
   // registered (see the class comment for the shared and unowned cases).
   Connection* ConnectionFor(const scada::NodeId& node_id);
+
+  // Whether `connection` is registered and, unless it is the primary, its
+  // session is connected; a request to it is answered Bad_Disconnected
+  // otherwise.
+  bool Reachable(scada::ConnectionId connection) const;
 
   // The connection id ConnectionFor would pick.
   scada::ConnectionId OwnerOf(const scada::NodeId& node_id) const;

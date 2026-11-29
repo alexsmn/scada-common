@@ -74,6 +74,11 @@ class NodeServiceImpl : private NodeServiceImplContext,
   ~NodeServiceImpl();
 
   void OnChannelOpened();
+
+  // NodeService. A fetch that failed with Bad_Disconnected is parked rather
+  // than failed (its node's server was down, not missing the node); this
+  // spawns every parked fetch again.
+  void RetryDisconnectedFetches() override;
   void OnChannelClosed();
 
   // NodeService
@@ -224,6 +229,8 @@ class NodeServiceImpl : private NodeServiceImplContext,
 
   bool channel_opened_ = false;
   std::map<scada::NodeId, PendingNodeFetch> pending_fetch_nodes_;
+  // Fetches that failed with Bad_Disconnected, until RetryDisconnectedFetches.
+  std::map<scada::NodeId, PendingNodeFetch> disconnected_fetch_nodes_;
 
   // Nodes with a fetch coroutine currently in flight. NodeModelImpl re-requests
   // a fetch on every StartFetch until the status is fetched; because the
