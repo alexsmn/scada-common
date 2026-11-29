@@ -50,7 +50,9 @@ TimedDataServiceImpl::TimedDataServiceImpl(CoroutineTimedDataContext&& context)
           .history_service_ = std::move(context.history_service_),
           .node_event_provider_ = context.node_event_provider_,
           .namespace_index_for_uri_ =
-              std::move(context.namespace_index_for_uri_)}} {}
+              std::move(context.namespace_index_for_uri_),
+          .namespace_index_for_server_uri_ =
+              std::move(context.namespace_index_for_server_uri_)}} {}
 
 TimedDataServiceImpl::~TimedDataServiceImpl() {}
 
@@ -62,8 +64,10 @@ std::optional<scada::NodeId> TimedDataServiceImpl::ResolveNodeId(
   const auto& index_for_uri = namespace_index_for_uri_
                                   ? namespace_index_for_uri_
                                   : data_services_.namespace_index_for_uri_;
-  if (std::optional<scada::NodeId> node_id =
-          scada::NodeIdFromNodeIdString(name, index_for_uri)) {
+  if (std::optional<scada::NodeId> node_id = scada::NodeIdFromNodeIdString(
+          name, scada::NodeIdLookups{
+                    .index_for_uri = index_for_uri,
+                    .index_for_server_uri = namespace_index_for_server_uri_})) {
     return node_id;
   }
   if (scada::NodeId node_id = NodeIdFromScadaString(name); !node_id.is_null())

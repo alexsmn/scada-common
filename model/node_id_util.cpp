@@ -246,6 +246,25 @@ std::optional<std::string> CanonicalNamespaceUri(NamespaceIndex index) {
 
 std::string NodeIdToStoredString(const scada::NodeId& node_id,
                                  const NamespaceUriForIndex& uri_for_index) {
+  return NodeIdToStoredString(node_id,
+                              NodeIdLookups{.uri_for_index = uri_for_index});
+}
+
+std::string NodeIdToStoredString(const scada::NodeId& node_id,
+                                 const NodeIdLookups& lookups) {
+  const NamespaceUriForIndex& uri_for_index = lookups.uri_for_index;
+  if (lookups.server_uri_for_index) {
+    if (std::optional<std::string> server =
+            lookups.server_uri_for_index(node_id.namespace_index())) {
+      std::optional<std::string> uri;
+      if (uri_for_index)
+        uri = uri_for_index(node_id.namespace_index());
+      if (uri && !uri->empty() && !server->empty())
+        return FormatNodeIdString(node_id, *uri, *server);
+      // A server's node whose URI is unknown cannot be stored by name.
+      return NodeIdToScadaString(node_id);
+    }
+  }
   std::string scada_string = NodeIdToScadaString(node_id);
   if (!scada_string.empty() &&
       (!GetNamespaceName(node_id.namespace_index()).empty() ||
@@ -265,8 +284,14 @@ std::string NodeIdToStoredString(const scada::NodeId& node_id,
 scada::NodeId NodeIdFromStoredString(
     std::string_view text,
     const NamespaceIndexForUri& index_for_uri) {
+  return NodeIdFromStoredString(text,
+                                NodeIdLookups{.index_for_uri = index_for_uri});
+}
+
+scada::NodeId NodeIdFromStoredString(std::string_view text,
+                                     const NodeIdLookups& lookups) {
   if (std::optional<scada::NodeId> node_id =
-          NodeIdFromNodeIdString(text, index_for_uri)) {
+          NodeIdFromNodeIdString(text, lookups)) {
     return std::move(*node_id);
   }
   return NodeIdFromScadaString(text);
@@ -275,9 +300,33 @@ scada::NodeId NodeIdFromStoredString(
 std::optional<scada::NodeId> NodeIdFromNodeIdString(
     std::string_view text,
     const NamespaceIndexForUri& index_for_uri) {
+  return NodeIdFromNodeIdString(text,
+                                NodeIdLookups{.index_for_uri = index_for_uri});
+}
+
+std::optional<scada::NodeId> NodeIdFromNodeIdString(
+    std::string_view text,
+    const NodeIdLookups& lookups) {
+  const NamespaceIndexForUri& index_for_uri = lookups.index_for_uri;
   std::optional<ParsedNodeIdString> parsed = ParseNodeIdString(text);
   if (!parsed)
     return std::nullopt;
+  // A server index means something only beside the server table it indexes,
+  // which stored text does not carry.
+  if (parsed->server_index)
+    return scada::NodeId{};
+  if (parsed->server_uri) {
+    // Namespace 0 instances collide across servers and are not addressable
+    // by a plain NodeId; only a namespace the server publishes is.
+    if (!parsed->namespace_uri || !lookups.index_for_server_uri)
+      return scada::NodeId{};
+    const std::optional<NamespaceIndex> index = lookups.index_for_server_uri(
+        *parsed->server_uri, *parsed->namespace_uri);
+    if (!index)
+      return scada::NodeId{};
+    parsed->node_id.set_namespace_index(*index);
+    return std::move(parsed->node_id);
+  }
   if (!parsed->namespace_uri) {
     // The bare form is namespace 0; "ns=<n>;" with n != 0 names an index
     // only the session that wrote it could read.

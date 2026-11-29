@@ -28,6 +28,13 @@ struct TimedDataContext {
   // "nsu=" form (scada::NodeIdFromNodeIdString). Empty: canonical table only.
   std::function<std::optional<scada::NamespaceIndex>(std::string_view uri)>
       namespace_index_for_uri_ = {};
+  // In a client holding several connections, a server's index for one of its
+  // namespace URIs, for references naming the server ("svu=",
+  // scada::NodeIdLookups). Empty: such a reference names nothing.
+  std::function<std::optional<scada::NamespaceIndex>(
+      std::string_view server_uri,
+      std::string_view uri)>
+      namespace_index_for_server_uri_ = {};
 };
 
 struct CoroutineTimedDataContext {
@@ -40,4 +47,11 @@ struct CoroutineTimedDataContext {
   // "nsu=" form (scada::NodeIdFromNodeIdString). Empty: canonical table only.
   std::function<std::optional<scada::NamespaceIndex>(std::string_view uri)>
       namespace_index_for_uri_ = {};
+  // In a client holding several connections, a server's index for one of its
+  // namespace URIs, for references naming the server ("svu=",
+  // scada::NodeIdLookups). Empty: such a reference names nothing.
+  std::function<std::optional<scada::NamespaceIndex>(
+      std::string_view server_uri,
+      std::string_view uri)>
+      namespace_index_for_server_uri_ = {};
 };

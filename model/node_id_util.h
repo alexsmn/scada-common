@@ -79,6 +79,49 @@ using NamespaceUriForIndex =
 std::string NodeIdToStoredString(const scada::NodeId& node_id,
                                  const NamespaceUriForIndex& uri_for_index);
 
+// A server's index, in a client holding several connections, for one of that
+// server's namespace URIs: the server named by `server_uri` as a stored
+// reference names it ("svu=", OPC UA Part 6 §5.1.12 Table 6,
+// https://reference.opcfoundation.org/Core/Part6/v105/docs/5.1.12); nullopt
+// when no connection has that server URI.
+using NamespaceIndexForServerUri = std::function<std::optional<
+    scada::NamespaceIndex>(std::string_view server_uri, std::string_view uri)>;
+
+// The server URI of the connection that owns `index`, when that is not the
+// connection the client signed in to; nullopt for the primary's indexes and
+// the shared namespace 0.
+using ServerUriForIndex =
+    std::function<std::optional<std::string>(scada::NamespaceIndex index)>;
+
+// Everything a stored reference is read and written with. The two server
+// lookups are a multi-server client's; empty, a reference naming a server
+// ("svu=") names nothing, and none is written.
+struct NodeIdLookups {
+  NamespaceIndexForUri index_for_uri;
+  NamespaceUriForIndex uri_for_index;
+  NamespaceIndexForServerUri index_for_server_uri;
+  ServerUriForIndex server_uri_for_index;
+};
+
+// NodeIdFromNodeIdString with server lookups: `svu=<server>;nsu=<uri>;…`
+// resolves through `lookups.index_for_server_uri`; a reference naming a
+// server it cannot resolve, a server's namespace 0 (whose instances collide
+// across servers) or a server index ("svr=", meaningless without its table)
+// gives a null NodeId.
+std::optional<scada::NodeId> NodeIdFromNodeIdString(
+    std::string_view text,
+    const NodeIdLookups& lookups);
+
+// NodeIdToStoredString with server lookups: a node of a connection other than
+// the primary is written `svu=<server>;nsu=<uri>;<identifier>`, never in the
+// `TS.1379` form, which names the primary's node.
+std::string NodeIdToStoredString(const scada::NodeId& node_id,
+                                 const NodeIdLookups& lookups);
+
+// NodeIdFromStoredString with server lookups.
+scada::NodeId NodeIdFromStoredString(std::string_view text,
+                                     const NodeIdLookups& lookups);
+
 // Reads text written by NodeIdToStoredString or NodeIdToScadaString: the Part
 // 6 form (NodeIdFromNodeIdString) first, then `TS.1379` and the `NS<n>` form
 // files saved before the Part 6 form was written. A null NodeId when the text

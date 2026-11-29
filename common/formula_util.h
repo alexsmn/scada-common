@@ -19,6 +19,12 @@ scada::NodeId GetFormulaSingleNodeId(std::string_view formula);
 scada::NodeId GetFormulaSingleNodeId(
     std::string_view formula,
     const scada::NamespaceIndexForUri& index_for_uri);
+// GetFormulaSingleNodeId with server lookups: a single name naming its server
+// (`{svu=<server>;nsu=<uri>;…}`) resolves through them as well
+// (scada::NodeIdLookups).
+scada::NodeId GetFormulaSingleNodeId(std::string_view formula,
+                                     const scada::NodeIdLookups& lookups);
+
 std::string MakeNodeIdFormula(const scada::NodeId& id);
 
 // A formula naming `id` that may be stored: NodeIdToStoredString's text,
@@ -29,6 +35,11 @@ std::string MakeNodeIdFormula(const scada::NodeId& id);
 std::string MakeStoredNodeIdFormula(
     const scada::NodeId& id,
     const scada::NamespaceUriForIndex& uri_for_index);
+
+// MakeStoredNodeIdFormula with server lookups: a node of a connection other
+// than the primary is written `{svu=<server>;nsu=<uri>;…}`.
+std::string MakeStoredNodeIdFormula(const scada::NodeId& id,
+                                    const scada::NodeIdLookups& lookups);
 
 // Rewrites the node references in a formula, or in a bare node reference, for
 // storage: each one in a namespace the model has no short name for -- written
@@ -41,6 +52,13 @@ std::string FormulaReferencesToStored(
     std::string_view formula,
     const scada::NamespaceUriForIndex& uri_for_index);
 
+// FormulaReferencesToStored with server lookups: a reference to a node of a
+// connection other than the primary is stored naming its server, whatever its
+// namespace (`svu=<server>;nsu=<uri>;…`), since `TS.1379` names the
+// primary's node.
+std::string FormulaReferencesToStored(std::string_view formula,
+                                      const scada::NodeIdLookups& lookups);
+
 // The inverse of FormulaReferencesToStored, for a formula read back from
 // storage: each `nsu=` reference to a namespace the model has no short name
 // for becomes this session's `NS<n>.…` form, which every reader of a window
@@ -49,5 +67,10 @@ std::string FormulaReferencesToStored(
 std::string FormulaReferencesFromStored(
     std::string_view formula,
     const scada::NamespaceIndexForUri& index_for_uri);
+
+// FormulaReferencesFromStored with server lookups: a reference naming its
+// server becomes this session's `NS<n>.…` form for that server's namespace.
+std::string FormulaReferencesFromStored(std::string_view formula,
+                                        const scada::NodeIdLookups& lookups);
 
 std::string_view GetParentGroupChannelPath(std::string_view path);

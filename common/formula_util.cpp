@@ -40,15 +40,22 @@ scada::NodeId GetFormulaSingleNodeId(std::string_view formula) {
 scada::NodeId GetFormulaSingleNodeId(
     std::string_view formula,
     const scada::NamespaceIndexForUri& index_for_uri) {
+  return GetFormulaSingleNodeId(
+      formula, scada::NodeIdLookups{.index_for_uri = index_for_uri});
+}
+
+scada::NodeId GetFormulaSingleNodeId(std::string_view formula,
+                                     const scada::NodeIdLookups& lookups) {
   const std::string name = GetFormulaSingleName(formula);
   if (name.empty())
     return {};
-  // Only the `nsu=` form is new here: a bare `i=…` or `ns=<n>;…` keeps
-  // meaning what NodeIdFromScadaString makes of it, or an alias.
+  // Only the `nsu=` and `svu=` forms are new here: a bare `i=…` or `ns=<n>;…`
+  // keeps meaning what NodeIdFromScadaString makes of it, or an alias.
   if (std::optional<scada::ParsedNodeIdString> parsed =
           scada::ParseNodeIdString(name);
-      parsed && parsed->namespace_uri) {
-    return scada::NodeIdFromNodeIdString(name, index_for_uri)
+      parsed &&
+      (parsed->namespace_uri || parsed->server_uri || parsed->server_index)) {
+    return scada::NodeIdFromNodeIdString(name, lookups)
         .value_or(scada::NodeId{});
   }
   return NodeIdFromScadaString(name);
@@ -70,7 +77,13 @@ std::string MakeNodeIdFormula(const scada::NodeId& id) {
 std::string MakeStoredNodeIdFormula(
     const scada::NodeId& id,
     const scada::NamespaceUriForIndex& uri_for_index) {
-  std::string text = scada::NodeIdToStoredString(id, uri_for_index);
+  return MakeStoredNodeIdFormula(
+      id, scada::NodeIdLookups{.uri_for_index = uri_for_index});
+}
+
+std::string MakeStoredNodeIdFormula(const scada::NodeId& id,
+                                    const scada::NodeIdLookups& lookups) {
+  std::string text = scada::NodeIdToStoredString(id, lookups);
   if (!scada::ParseNodeIdString(text))
     return MakeNodeIdFormula(id);
   if (text.find('}') != std::string::npos)
@@ -155,15 +168,25 @@ bool HasShortName(scada::NamespaceIndex index) {
 std::string FormulaReferencesToStored(
     std::string_view formula,
     const scada::NamespaceUriForIndex& uri_for_index) {
+  return FormulaReferencesToStored(
+      formula, scada::NodeIdLookups{.uri_for_index = uri_for_index});
+}
+
+std::string FormulaReferencesToStored(std::string_view formula,
+                                      const scada::NodeIdLookups& lookups) {
   return RewriteReferences(
       formula, [&](std::string_view reference) -> std::optional<std::string> {
         if (scada::ParseNodeIdString(reference))
           return std::nullopt;
         const scada::NodeId node_id = NodeIdFromScadaString(reference);
-        if (node_id.is_null() || HasShortName(node_id.namespace_index()))
+        if (node_id.is_null())
           return std::nullopt;
-        std::string stored =
-            scada::NodeIdToStoredString(node_id, uri_for_index);
+        const bool other_server =
+            lookups.server_uri_for_index &&
+            lookups.server_uri_for_index(node_id.namespace_index());
+        if (!other_server && HasShortName(node_id.namespace_index()))
+          return std::nullopt;
+        std::string stored = scada::NodeIdToStoredString(node_id, lookups);
         if (!scada::ParseNodeIdString(stored))
           return std::nullopt;
         return stored;
@@ -173,6 +196,12 @@ std::string FormulaReferencesToStored(
 std::string FormulaReferencesFromStored(
     std::string_view formula,
     const scada::NamespaceIndexForUri& index_for_uri) {
+  return FormulaReferencesFromStored(
+      formula, scada::NodeIdLookups{.index_for_uri = index_for_uri});
+}
+
+std::string FormulaReferencesFromStored(std::string_view formula,
+                                        const scada::NodeIdLookups& lookups) {
   return RewriteReferences(
       formula, [&](std::string_view reference) -> std::optional<std::string> {
         std::optional<scada::ParsedNodeIdString> parsed =
@@ -180,7 +209,7 @@ std::string FormulaReferencesFromStored(
         if (!parsed || !parsed->namespace_uri)
           return std::nullopt;
         std::optional<scada::NodeId> node_id =
-            scada::NodeIdFromNodeIdString(reference, index_for_uri);
+            scada::NodeIdFromNodeIdString(reference, lookups);
         if (!node_id || node_id->is_null() ||
             HasShortName(node_id->namespace_index())) {
           return std::nullopt;

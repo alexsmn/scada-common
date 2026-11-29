@@ -228,5 +228,88 @@ TEST(NodeIdUtil, OtherFormsAreNotNodeIdStrings) {
   }
 }
 
+// A client signed in to its primary and to a second server, "urn:b", whose
+// plant namespace it numbered 77 and whose TS namespace 78.
+constexpr NamespaceIndex kSecondPlant = 77;
+constexpr NamespaceIndex kSecondTs = 78;
+constexpr std::string_view kTsUri =
+    "http://telecontrol.ru/opcua/data_items/DiscreteItemType";
+
+NodeIdLookups TwoServerLookups() {
+  return {
+      .uri_for_index = [](NamespaceIndex index) -> std::optional<std::string> {
+        if (index == kSecondPlant)
+          return "urn:plant";
+        if (index == kSecondTs)
+          return std::string{kTsUri};
+        return std::nullopt;
+      },
+      .index_for_server_uri = [](std::string_view server, std::string_view uri)
+          -> std::optional<NamespaceIndex> {
+        if (server != "urn:b")
+          return std::nullopt;
+        if (uri == "urn:plant")
+          return kSecondPlant;
+        if (uri == kTsUri)
+          return kSecondTs;
+        return std::nullopt;
+      },
+      .server_uri_for_index =
+          [](NamespaceIndex index) -> std::optional<std::string> {
+        if (index == kSecondPlant || index == kSecondTs)
+          return "urn:b";
+        return std::nullopt;
+      }};
+}
+
+TEST(NodeIdUtil, AReferenceNamingItsServerResolvesThroughThatServer) {
+  EXPECT_EQ(
+      NodeIdFromNodeIdString("svu=urn:b;nsu=urn:plant;s=X", TwoServerLookups()),
+      (NodeId{String{"X"}, kSecondPlant}));
+  // TS on the second server is not the primary's TS.
+  EXPECT_EQ(NodeIdFromStoredString(
+                "svu=urn:b;nsu=http://telecontrol.ru/opcua/data_items/"
+                "DiscreteItemType;i=1379",
+                TwoServerLookups()),
+            (NodeId{1379u, kSecondTs}));
+}
+
+TEST(NodeIdUtil, AServerReferenceThatCannotResolveIsNull) {
+  const NodeIdLookups lookups = TwoServerLookups();
+  // Unknown server; no server lookup at all; a server index; a server's
+  // namespace 0.
+  EXPECT_EQ(NodeIdFromNodeIdString("svu=urn:c;nsu=urn:plant;s=X", lookups),
+            NodeId{});
+  EXPECT_EQ(NodeIdFromNodeIdString("svu=urn:b;nsu=urn:plant;s=X",
+                                   NamespaceIndexForUri{}),
+            NodeId{});
+  EXPECT_EQ(NodeIdFromNodeIdString("svr=1;nsu=urn:plant;s=X", lookups),
+            NodeId{});
+  EXPECT_EQ(NodeIdFromNodeIdString("svu=urn:b;i=2258", lookups), NodeId{});
+}
+
+TEST(NodeIdUtil, AnotherServersNodeIsStoredNamingItsServer) {
+  const NodeIdLookups lookups = TwoServerLookups();
+  EXPECT_EQ(NodeIdToStoredString(NodeId{String{"X"}, kSecondPlant}, lookups),
+            "svu=urn:b;nsu=urn:plant;s=X");
+  // Never `TS.1379`, which names the primary's node.
+  EXPECT_EQ(NodeIdToStoredString(NodeId{1379u, kSecondTs}, lookups),
+            "svu=urn:b;nsu=http://telecontrol.ru/opcua/data_items/"
+            "DiscreteItemType;i=1379");
+  // The primary's own TS node keeps its short form.
+  EXPECT_EQ(NodeIdToStoredString(NodeId{1379u, NamespaceIndexes::TS}, lookups),
+            "TS.1379");
+}
+
+TEST(NodeIdUtil, AnotherServersNodeRoundTrips) {
+  const NodeIdLookups lookups = TwoServerLookups();
+  for (const NodeId& node : {NodeId{String{"Plant.Setpoint"}, kSecondPlant},
+                             NodeId{1379u, kSecondTs}}) {
+    EXPECT_EQ(
+        NodeIdFromStoredString(NodeIdToStoredString(node, lookups), lookups),
+        node);
+  }
+}
+
 }  // namespace
 }  // namespace scada

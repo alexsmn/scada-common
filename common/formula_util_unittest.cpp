@@ -106,13 +106,13 @@ TEST(FormulaUtilTest, SingleNodeIdReadsAModelNamespaceUriWithoutALookup) {
   constexpr std::string_view kName =
       "nsu=http://telecontrol.ru/opcua/data_items/DiscreteItemType;i=1";
   const std::optional<scada::NodeId> expected =
-      scada::NodeIdFromNodeIdString(kName, {});
+      scada::NodeIdFromNodeIdString(kName, scada::NamespaceIndexForUri{});
   ASSERT_TRUE(expected);
   ASSERT_FALSE(expected->is_null());
   EXPECT_EQ(
       GetFormulaSingleNodeId("{nsu=http://telecontrol.ru/opcua/data_items/"
                              "DiscreteItemType;i=1}",
-                             {}),
+                             scada::NamespaceIndexForUri{}),
       *expected);
 }
 
@@ -121,7 +121,9 @@ TEST(FormulaUtilTest, SingleNodeIdReadsAModelNamespaceUriWithoutALookup) {
 TEST(FormulaUtilTest, SingleNodeIdOfAnUnknownUriIsNull) {
   EXPECT_TRUE(
       GetFormulaSingleNodeId("{nsu=urn:other;s=X}", PlantIndex).is_null());
-  EXPECT_TRUE(GetFormulaSingleNodeId("{nsu=urn:plant;s=X}", {}).is_null());
+  EXPECT_TRUE(GetFormulaSingleNodeId("{nsu=urn:plant;s=X}",
+                                     scada::NamespaceIndexForUri{})
+                  .is_null());
 }
 
 // Every form the one-argument overload reads, it reads the same with a lookup.
@@ -134,6 +136,50 @@ TEST(FormulaUtilTest, SingleNodeIdKeepsEveryOtherForm) {
     EXPECT_EQ(GetFormulaSingleNodeId(formula, PlantIndex),
               GetFormulaSingleNodeId(formula));
   }
+}
+
+// A second server, "urn:b", whose plant namespace this client numbered 77.
+scada::NodeIdLookups SecondServer() {
+  return {.uri_for_index =
+              [](scada::NamespaceIndex index) -> std::optional<std::string> {
+            if (index == 77)
+              return "urn:plant";
+            return std::nullopt;
+          },
+          .index_for_server_uri =
+              [](std::string_view server,
+                 std::string_view uri) -> std::optional<scada::NamespaceIndex> {
+            if (server == "urn:b" && uri == "urn:plant")
+              return scada::NamespaceIndex{77};
+            return std::nullopt;
+          },
+          .server_uri_for_index =
+              [](scada::NamespaceIndex index) -> std::optional<std::string> {
+            if (index == 77)
+              return "urn:b";
+            return std::nullopt;
+          }};
+}
+
+TEST(FormulaUtilTest, AnotherServersReferenceIsStoredNamingItsServer) {
+  const scada::NodeId node{scada::String{"Plant.Setpoint"}, 77};
+  const std::string session = MakeNodeIdFormula(node);
+  const std::string stored = FormulaReferencesToStored(session, SecondServer());
+  EXPECT_EQ(stored, "{svu=urn:b;nsu=urn:plant;s=Plant.Setpoint}");
+  EXPECT_EQ(FormulaReferencesFromStored(stored, SecondServer()), session);
+  EXPECT_EQ(MakeStoredNodeIdFormula(node, SecondServer()), stored);
+  EXPECT_EQ(GetFormulaSingleNodeId(stored, SecondServer()), node);
+}
+
+TEST(FormulaUtilTest, AFormulaOverTwoServersStoresEachReference) {
+  const std::string session =
+      MakeNodeIdFormula(scada::NodeId{scada::String{"A"}, 77}) + " + " +
+      MakeNodeIdFormula(scada::NodeId{5u, scada::NamespaceIndexes::TS});
+  const std::string stored = FormulaReferencesToStored(session, SecondServer());
+  EXPECT_NE(stored.find("{svu=urn:b;nsu=urn:plant;s=A}"), std::string::npos)
+      << stored;
+  EXPECT_NE(stored.find("TS.5"), std::string::npos) << stored;
+  EXPECT_EQ(FormulaReferencesFromStored(stored, SecondServer()), session);
 }
 
 }  // namespace
