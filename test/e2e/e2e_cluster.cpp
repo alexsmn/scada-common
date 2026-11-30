@@ -378,14 +378,21 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
   // The iec104 edge serves the historized TIT.4; the historian pulls it from
   // there (any edge would do — all serve the config-derived data items).
   const std::string collect_source_url = Tier(ClusterTier::kIec104)->OpcUaUrl();
+  // Every edge is also an event source: an edge links no history module, so
+  // the historian archives the alarms and device events it raises only by
+  // subscribing to them (backlog 1203). Mirrors the GCP historian.json.
+  std::vector<std::string> event_source_urls;
+  for (const EdgeSpec& edge : edges)
+    event_source_urls.push_back(Tier(edge.tier)->OpcUaUrl());
 
   std::string historian_sql{kSvcUserSql};
   if (options.historize_simulated_item)
     historian_sql += std::string{kHistorizeSimulatedItemSql};
   historian.Launch(ServerTier::Options{
       .configure =
-          [collect_source_url, historian_url, endpoint, enforce_permissions,
-           single_owner_items, proxy_opcua_url = options.proxy_opcua_url,
+          [collect_source_url, event_source_urls, historian_url, endpoint,
+           enforce_permissions, single_owner_items,
+           proxy_opcua_url = options.proxy_opcua_url,
            historize =
                options.historize_simulated_item](boost::json::object& json) {
             single_owner_items(json, /*owns_unassigned=*/false,
@@ -411,15 +418,21 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
             opcua["advertise_url"] = historian_url;
             opcua["register_with_url"] = proxy_opcua_url;
             opcua["server_capabilities"] = boost::json::array{"HD"};
-            if (historize) {
-              json["historyCollection"] = boost::json::object{
-                  {"sources", boost::json::array{boost::json::object{
-                                  {"endpoint", collect_source_url},
-                                  {"user", std::string{kSvcUser}},
-                                  {"password", std::string{kSvcPassword}},
-                                  {"nodes", boost::json::array{std::string{
-                                                kHistorizedNodeId}}}}}}};
+            boost::json::array sources;
+            for (const std::string& url : event_source_urls) {
+              boost::json::object source{
+                  {"endpoint", url},
+                  {"user", std::string{kSvcUser}},
+                  {"password", std::string{kSvcPassword}},
+                  {"events", true}};
+              if (historize && url == collect_source_url) {
+                source["nodes"] =
+                    boost::json::array{std::string{kHistorizedNodeId}};
+              }
+              sources.push_back(std::move(source));
             }
+            json["historyCollection"] =
+                boost::json::object{{"sources", std::move(sources)}};
           },
       .extra_config_sql = historian_sql,
   });
@@ -661,9 +674,10 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
       {"namespaces", boost::json::array{std::string{kFileTypeNamespaceUri}}},
       {"nodes", boost::json::array{std::string{kFileSystemRootNodeId}}},
       {"forward_events", true}});
-  // The historian downstream, carrying its ADDRESS SPACE only. This is a
-  // second, independent binding: the history-link module already links the
-  // same process by its "HD" registration and owns every HistoryRead —
+  // The historian downstream, carrying its ADDRESS SPACE and events, never its
+  // history. This is a second, independent binding: the history-link module
+  // already links the same process by its "HD" registration and owns every
+  // HistoryRead —
   // history_service_locator returns false for every aggregation downstream
   // while a historian is linked, so the two never collide.
   //
@@ -712,7 +726,11 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
       {"namespaces",
        boost::json::array{std::string{kHistoricalDbNamespaceUri}}},
       {"nodes", std::move(system_historical_db_nodes)},
-      {"forward_events", false}});
+      // The historian raises the acknowledged copy of an event: the proxy
+      // routes Acknowledge to it over the history link, since it holds the
+      // archive (backlog 1203). Forwarding its events is how a proxy client
+      // sees the acknowledgement live. Mirrors the GCP proxy.json entry.
+      {"forward_events", true}});
   for (ClusterTier tier : {ClusterTier::kOpc, ClusterTier::kVidicon}) {
     // Exclusive namespace groups: routed by ownership, so no claim entry.
     if (ServerTier* launched = Tier(tier)) {

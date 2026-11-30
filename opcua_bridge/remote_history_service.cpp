@@ -59,7 +59,8 @@ RemoteHistoryService::RemoteHistoryService(
       // kPacked because `MakeHistorySessionParams` asks for the private tier
       // tag: this session is entitled to a packed SourceName and knows how to
       // put the marker back. Backlog 819.
-      adapter_{session_, tracer, SourceNamePacking::kPacked} {}
+      adapter_{session_, tracer, SourceNamePacking::kPacked},
+      method_adapter_{session_, tracer} {}
 
 RemoteHistoryService::~RemoteHistoryService() = default;
 

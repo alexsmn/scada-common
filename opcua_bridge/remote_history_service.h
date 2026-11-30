@@ -1,5 +1,6 @@
 #pragma once
 
+#include "base/lifetime.h"
 #include "metrics/tracer.h"
 // A core history service backed by an *external* OPC UA historian reached as an
 // OPC UA client. Owns a ClientSession and its connection lifecycle; delegates
@@ -9,6 +10,7 @@
 
 #include "opcua_bridge/client_adapters.h"
 
+#include "base/lifetime.h"
 #include "scada/history_service.h"
 #include "scada/history_update_service.h"
 #include "scada/session_service.h"  // scada::LocalizedText
@@ -96,6 +98,15 @@ class RemoteHistoryService : public scada::HistoryService,
   [[nodiscard]] scada::CoStatusOr<scada::UInt8> ProbeServiceLevel(
       std::string endpoint);
 
+  // Method calls over the same session. The historian holds the event
+  // archive, so it is where an event Acknowledge has to land
+  // (AcknowledgeableConditionType_Acknowledge, OPC UA Part 9 §5.7.3,
+  // https://reference.opcfoundation.org/Core/Part9/v105/docs/5.7.3); a server
+  // linking the historian routes that method here (backlog 1203).
+  scada::MethodService& method_service() SCADA_LIFETIME_BOUND {
+    return method_adapter_;
+  }
+
   // scada::HistoryService
   scada::CoStatusOr<scada::HistoryReadRawResult> HistoryReadRaw(
       scada::ServiceContext context,
@@ -123,6 +134,7 @@ class RemoteHistoryService : public scada::HistoryService,
   // that holds it.
   std::shared_ptr<opcua::ClientSession> session_;
   ClientHistoryServiceAdapter adapter_;
+  ClientMethodServiceAdapter method_adapter_;
 };
 
 }  // namespace scada::opcua_bridge
