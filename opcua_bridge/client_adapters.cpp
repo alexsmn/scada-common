@@ -218,6 +218,12 @@ ClientMonitoredItemSubscriptionAdapter::AddItems(
                        return request.item_to_monitor.node_id.ToString();
                      });
   auto results = co_await inner_->AddItems(ToOpcuaVector(requests));
+  for (size_t i = 0; i < requests.size() && i < results.size(); ++i) {
+    const auto* filter =
+        std::get_if<scada::EventFilter>(&requests[i].parameters.filter);
+    if (filter && filter->refresh_conditions && results[i].status.good())
+      inner_->RequestConditionRefresh(results[i].monitored_item_id);
+  }
   co_return ToScadaVector(results);
 }
 Awaitable<std::vector<scada::Status>>

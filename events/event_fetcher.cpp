@@ -124,8 +124,15 @@ void EventFetcher::Subscribe(scada::EventFilter::Fields fields) {
   monitored_item_ = monitored_item_adapter_.CreateMonitoredItem(
       scada::ReadValueId{scada::id::Server, scada::AttributeId::EventNotifier},
       scada::MonitoringParameters{
-          .filter = scada::EventFilter{.of_type = std::move(of_type),
-                                       .fields = fields}});
+          .filter = scada::EventFilter{
+              .of_type = std::move(of_type),
+              .fields = fields,
+              // A third-party server's Conditions that already stand arrive
+              // only through a refresh; the standard fields alone carry no
+              // ConditionId to fold them by.
+              .refresh_conditions =
+                  foreign_server_ &&
+                  fields != scada::EventFilter::Fields::kStandard}});
   scada::base::Check(monitored_item_);
 
   monitored_item_->Subscribe(static_cast<scada::EventHandler>(
@@ -172,6 +179,15 @@ void EventFetcher::OnEventNotification(scada::Status status, std::any event) {
   // type are ignored.
   if (auto* system_event = std::any_cast<scada::Event>(&event)) {
     received_event_ = true;
+    // The brackets of a ConditionRefresh carry no Condition (OPC UA Part 9
+    // §5.11.2 RefreshStartEventType and §5.11.3 RefreshEndEventType,
+    // https://reference.opcfoundation.org/Core/Part9/v105/docs/5.11.2). The
+    // refreshed notifications between them are ordinary ones, which the
+    // ConditionFolder folds into the rows they already have.
+    if (system_event->event_type_id == scada::id::RefreshStartEventType ||
+        system_event->event_type_id == scada::id::RefreshEndEventType) {
+      return;
+    }
     // The wire id goes into foreign_event_id before the tag is applied.
     scada::Event local = foreign_server_
                              ? PrepareForeignCondition(std::move(*system_event))
@@ -366,10 +382,10 @@ void EventFetcher::Update() {
   // adds every Condition still active although acknowledged (backlog 1117);
   // UNACKED rides with it so a server built before it answers the
   // unacknowledged set it always did. A
-  // third-party server's initial Condition state needs ConditionRefresh (OPC
-  // UA Part 9 §5.5.7 ConditionRefresh Method,
-  // https://reference.opcfoundation.org/Core/Part9/v105/docs/5.5.7), which is
-  // not called yet (backlog 1055).
+  // third-party server's initial Condition state arrives on the subscription
+  // instead, through the ConditionRefresh2 its event item asks for (OPC UA
+  // Part 9 §5.5.8 ConditionRefresh2 Method,
+  // https://reference.opcfoundation.org/Core/Part9/v105/docs/5.5.8).
   if (foreign_server_)
     return;
 

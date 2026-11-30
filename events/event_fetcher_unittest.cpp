@@ -326,6 +326,18 @@ TEST(EventFetcherTest, ForeignServerSubscriptionAsksForStandardFields) {
   const scada::EventFilter& filter = SubscribedFilter(context, 0);
   EXPECT_TRUE(filter.of_type.empty());
   EXPECT_EQ(filter.fields, scada::EventFilter::Fields::kStandardWithAlarms);
+  // Conditions already standing arrive only through a ConditionRefresh2.
+  EXPECT_TRUE(filter.refresh_conditions);
+}
+
+// Our own server answers the initial state with a history read; its event item
+// asks for no refresh.
+TEST(EventFetcherTest, OwnServerSubscriptionAsksForNoRefresh) {
+  TestContext context;
+  TestEventObserver observer;
+  context.StartFetcher(observer, /*foreign_server=*/false);
+
+  EXPECT_FALSE(SubscribedFilter(context, 0).refresh_conditions);
 }
 
 // open62541 without A&C refuses the alarm fields and then the Condition fields
@@ -342,6 +354,7 @@ TEST(EventFetcherTest, ForeignServerRefusingConditionFieldsFallsBack) {
   ASSERT_EQ(context.monitored_item_service.items.size(), 2u);
   EXPECT_EQ(SubscribedFilter(context, 1).fields,
             scada::EventFilter::Fields::kStandardWithConditions);
+  EXPECT_TRUE(SubscribedFilter(context, 1).refresh_conditions);
 
   context.monitored_item_service.items.at(1)->NotifyEvent(
       {}, scada::StatusCode::Bad_WrongNodeId);
@@ -349,6 +362,8 @@ TEST(EventFetcherTest, ForeignServerRefusingConditionFieldsFallsBack) {
   ASSERT_EQ(context.monitored_item_service.items.size(), 3u);
   EXPECT_EQ(SubscribedFilter(context, 2).fields,
             scada::EventFilter::Fields::kStandard);
+  // Without a ConditionId there is nothing to fold a refresh into.
+  EXPECT_FALSE(SubscribedFilter(context, 2).refresh_conditions);
 
   // The smallest list has nothing to fall back to.
   context.monitored_item_service.items.at(2)->NotifyEvent(
@@ -477,6 +492,31 @@ TEST(EventFetcherTest, ForeignAlarmClearedUnackedIsKeptAsCleared) {
   const scada::Event& stored = context.event_storage.events().begin()->second;
   EXPECT_FALSE(stored.acked);
   EXPECT_FALSE(stored.active);
+}
+
+// A ConditionRefresh2 brackets the refreshed Conditions with a
+// RefreshStartEvent and a RefreshEndEvent (OPC UA Part 9 §5.11.2, §5.11.3).
+// The brackets are not journal entries; the refreshed alarm between them is.
+TEST(EventFetcherTest, ForeignRefreshBracketsAreDropped) {
+  TestContext context;
+  TestEventObserver observer;
+  context.StartFetcher(observer, /*foreign_server=*/true);
+  const scada::NodeId condition{scada::String{"HighTemperature"}, 5};
+
+  scada::Event start = MakeEvent(1000, scada::id::Server);
+  start.event_type_id = scada::id::RefreshStartEventType;
+  scada::Event end = MakeEvent(1002, scada::id::Server);
+  end.event_type_id = scada::id::RefreshEndEventType;
+
+  context.system_events_item().NotifyEvent(std::any{start});
+  context.system_events_item().NotifyEvent(std::any{
+      MakeAlarmEvent(1001, condition, /*acked=*/false, /*active=*/true)});
+  context.system_events_item().NotifyEvent(std::any{end});
+  Drain(context.executor);
+
+  ASSERT_EQ(context.event_storage.events().size(), 1u);
+  EXPECT_EQ(context.event_storage.events().begin()->second.condition_id,
+            condition);
 }
 
 // Acknowledging a standing alarm here keeps it on the list, acknowledged; it
