@@ -31,8 +31,9 @@ class ExpressionTimedData final : public BaseTimedData,
   // Returns |kTimedDataCurrentOnly| if one of operands is not ready.
   scada::Time GetOperandsReadyFrom() const;
 
-  // Fill all ranges that was requested but not calculated yet.
-  // Returns false if ready range was not changed.
+  // Computes the history the operands have become ready for since the last
+  // call, back to the earliest time all of them are ready from, and marks it
+  // ready.
   void UpdateReadyRange();
 
   // Computes expression values across `range` from the operands and inserts
@@ -54,6 +55,10 @@ class ExpressionTimedData final : public BaseTimedData,
   std::unique_ptr<ScadaExpression> expression_;
   std::vector<std::shared_ptr<TimedData>> operands_;
 
+  // The earliest time a view asks for history from, and the operands are
+  // watched from; kTimedDataCurrentOnly when no view asks for history.
   scada::Time from_ = kTimedDataCurrentOnly;
+  // History is computed from this time up to now; kTimedDataCurrentOnly
+  // while nothing is. Never earlier than `from_`.
   scada::Time ready_from_ = kTimedDataCurrentOnly;
 };

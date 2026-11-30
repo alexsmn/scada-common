@@ -10,17 +10,24 @@
 #include <optional>
 #include <span>
 
-inline scada::Time GetReadyFrom(
-    std::span<const scada::TimeRange> ready_ranges,
-    const scada::TimeRange& range) {
+// The earliest time from which `range` is ready up to its end: the start of
+// the ready range that reaches `range.second`, but not before `range.first`.
+// kTimedDataCurrentOnly when no ready range reaches the end. `ready_ranges` is
+// sorted and disjoint; a range observed, or read, up to now ends at
+// kTimedDataCurrentOnly.
+inline scada::Time GetReadyFrom(std::span<const scada::TimeRange> ready_ranges,
+                                const scada::TimeRange& range) {
+  // The last ready range starting at or before the end.
   auto i =
-      std::lower_bound(ready_ranges.begin(), ready_ranges.end(), range.second,
-                       [](const scada::TimeRange& range,
-                          scada::Time time) { return range.first < time; });
-  if (i == ready_ranges.end())
+      std::upper_bound(ready_ranges.begin(), ready_ranges.end(), range.second,
+                       [](scada::Time time, const scada::TimeRange& ready) {
+                         return time < ready.first;
+                       });
+  if (i == ready_ranges.begin())
     return kTimedDataCurrentOnly;
+  --i;
 
-  if (i->second <= range.first)
+  if (i->second < range.second || i->second <= range.first)
     return kTimedDataCurrentOnly;
 
   return std::max(range.first, i->first);

@@ -37,12 +37,18 @@ scada::LocalizedText ExpressionTimedData::GetTitle() const {
 }
 
 void ExpressionTimedData::OnObservedRangesChanged() {
-  size_t num_operands = operands_.size();
+  // History from the earliest time a view asks for, read from the operands'
+  // history over the same span.
+  const std::vector<scada::TimeRange>& observed = buffer_.observed_ranges();
+  from_ = observed.empty() ? kTimedDataCurrentOnly : observed.front().first;
+  // The buffer has dropped what no view asks for, its ready ranges included,
+  // so what is still computed starts no earlier than `from_`.
+  ready_from_ = from_ == kTimedDataCurrentOnly ? kTimedDataCurrentOnly
+                                               : std::max(ready_from_, from_);
 
-  // connect operands
-  for (size_t i = 0; i < num_operands; ++i) {
-    operands_[i]->AddObserver(*this);
-    operands_[i]->AddViewObserver(*this, {from_, kTimedDataCurrentOnly});
+  for (const auto& operand : operands_) {
+    operand->AddObserver(*this);
+    operand->AddViewObserver(*this, {from_, kTimedDataCurrentOnly});
   }
 
   if (historical()) {
@@ -86,83 +92,59 @@ void ExpressionTimedData::CalculateValuesInRange(
   // Coalesce the per-value inserts below into a single observer notification.
   auto batch = buffer_.BeginUpdate();
 
-  std::vector<size_t> iters(operands_.size());
-
-  // Initialize calculation iterators and initial values.
-  for (size_t i = 0; i < operands_.size(); ++i) {
-    const auto& operand = *operands_[i];
-    const auto& values = operand.GetValues();
-
-    size_t& iterator = iters[i];
-    iterator = LowerBound(values, range.first);
-
-    auto& initial_value = expression_->items[i].value;
-    if (iterator != values.size()) {
-      initial_value = values[iterator];
-    } else {
-      scada::base::Check(values.back().source_timestamp <= range.first);
-      initial_value = values.back();
-    }
+  // A value at every time an operand changes inside the range, from the
+  // value each operand held then: its operands' samples merged in time order.
+  const size_t num_operands = operands_.size();
+  std::vector<size_t> next(num_operands);
+  for (size_t i = 0; i < num_operands; ++i) {
+    const std::span<const scada::DataValue> values = operands_[i]->GetValues();
+    next[i] = LowerBound(values, range.first);
+    // What it held when the range starts: its last sample before, if any.
+    expression_->items[i].value =
+        next[i] > 0 ? values[next[i] - 1] : scada::DataValue{};
   }
 
-  // Run calculation.
   for (;;) {
-    // Setup operand values and find next calculation time.
-    scada::Time update_time = scada::kNullTime;
-    scada::Qualifier total_qualifier;
-    bool calculation_finished = true;
-
-    for (size_t i = 0; i < operands_.size(); ++i) {
-      const auto& operand = *operands_[i];
-      const auto& values = operand.GetValues();
-
-      ScadaExpression::Item& item = expression_->items[i];
-
-      if (scada::IsNull(update_time) ||
-          update_time < item.value.source_timestamp)
-        update_time = item.value.source_timestamp;
-
-      // Check iterator reached end.
-      size_t& iterator = iters[i];
-      if (iterator == values.size()) {
+    // The next time an operand changes.
+    scada::Time time = scada::kNullTime;
+    for (size_t i = 0; i < num_operands; ++i) {
+      const std::span<const scada::DataValue> values =
+          operands_[i]->GetValues();
+      if (next[i] == values.size())
         continue;
-      }
-      const scada::Time& time = values[iterator].source_timestamp;
-
-      // Warning: condition "time >= to" is incorrect here.
-      if (!scada::IsNull(range.second) && time > range.second) {
+      const scada::Time& sample_time = values[next[i]].source_timestamp;
+      if (!scada::IsNull(range.second) && sample_time > range.second)
         continue;
-      }
-
-      calculation_finished = false;
-
-      // Setup operand value.
-      item.value = values[iterator];
-
-      // Update total qualifier.
-      if (item.value.qualifier.bad())
-        total_qualifier.set_bad(true);
-
-      ++iterator;
+      if (scada::IsNull(time) || sample_time < time)
+        time = sample_time;
     }
-
-    // Stop if all iterator are at the end.
-    if (calculation_finished)
+    if (scada::IsNull(time))
       break;
 
-    scada::base::Check(!scada::IsNull(update_time));
+    scada::Qualifier total_qualifier;
+    for (size_t i = 0; i < num_operands; ++i) {
+      const std::span<const scada::DataValue> values =
+          operands_[i]->GetValues();
+      ScadaExpression::Item& item = expression_->items[i];
+      while (next[i] < values.size() &&
+             values[next[i]].source_timestamp <= time) {
+        item.value = values[next[i]];
+        ++next[i];
+      }
+      if (item.value.qualifier.bad())
+        total_qualifier.set_bad(true);
+    }
 
-    // calculate
-    auto total_value = expression_->Calculate();
-    if (!total_value.is_null()) {
+    // An operand with no value yet leaves the formula without one.
+    scada::StatusOr<scada::Variant> total_value =
+        expression_->CalculateStatus();
+    if (total_value.ok() && !total_value->is_null()) {
       // A recomputed historical sample has no server timestamp: kNullTime,
       // not a default-constructed scada::Time (the Unix epoch).
-      scada::DataValue tvq(std::move(total_value), total_qualifier, update_time,
-                           scada::kNullTime);
-
       // The insert may be rejected in favor of an existing value with the
       // same timestamp; that is data-dependent, not an invariant.
-      buffer_.InsertOrUpdate(tvq);
+      buffer_.InsertOrUpdate(scada::DataValue{
+          std::move(*total_value), total_qualifier, time, scada::kNullTime});
     }
   }
 }
@@ -170,16 +152,19 @@ void ExpressionTimedData::CalculateValuesInRange(
 void ExpressionTimedData::UpdateReadyRange() {
   scada::base::Check(historical());
 
-  scada::Time operands_ready_from = GetOperandsReadyFrom();
-  if (operands_ready_from == kTimedDataCurrentOnly) {
+  // Computed so far: from `ready_from_` on. The operands may now have history
+  // further back.
+  const scada::Time operands_ready_from = GetOperandsReadyFrom();
+  if (operands_ready_from == kTimedDataCurrentOnly ||
+      operands_ready_from >= ready_from_) {
     return;
   }
 
   scada::base::Check(!scada::IsNull(operands_ready_from));
 
-  auto range = scada::TimeRange{operands_ready_from, ready_from_};
-  CalculateValuesInRange(range);
-  buffer_.AddReadyRange(range);
+  CalculateValuesInRange({operands_ready_from, ready_from_});
+  ready_from_ = operands_ready_from;
+  buffer_.AddReadyRange({ready_from_, kTimedDataCurrentOnly});
 }
 
 bool ExpressionTimedData::CalculateCurrent() {
@@ -234,19 +219,18 @@ void ExpressionTimedData::OnTimedDataUpdates(
   // over it -- while it keeps none itself, and samples from before its own
   // ready range. Their timestamps are the server's, so neither is an
   // invariant: only the computed range, from |ready_from_| on, is recomputed.
-  if (!historical() || values.empty())
+  if (!historical() || values.empty() ||
+      values.back().source_timestamp < ready_from_) {
     return;
-  const scada::Time from =
-      std::max(values.front().source_timestamp, ready_from_);
-  const scada::Time to = values.back().source_timestamp;
-  if (to < from)
-    return;
+  }
+  // A changed sample changes every value computed after it, up to the
+  // operand's next sample, so everything from it on is recomputed.
+  scada::TimeRange range{std::max(values.front().source_timestamp, ready_from_),
+                         kTimedDataCurrentOnly};
 
-  scada::TimeRange range{from, to};
-
-  // Clear then recompute the affected range as one logical change; the batch
-  // inside CalculateValuesInRange coalesces the recomputed values into a single
-  // notification, so no manual NotifyUpdates is needed.
+  // Clear then recompute the affected range as one logical change, told to
+  // the views once.
+  auto batch = buffer_.BeginUpdate();
   buffer_.ClearRange(range);
   CalculateValuesInRange(range);
 }
@@ -258,7 +242,10 @@ void ExpressionTimedData::OnPropertyChanged(const PropertySet& properties) {
 }
 
 void ExpressionTimedData::OnTimedDataReady() {
-  scada::base::Check(historical());
+  // Heard from an operand whose history another view reads, too, while no
+  // view asks this formula for history (see OnTimedDataUpdates).
+  if (!historical())
+    return;
 
   UpdateReadyRange();
 }

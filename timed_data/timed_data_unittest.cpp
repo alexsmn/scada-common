@@ -374,6 +374,48 @@ TEST_F(TimedDataTest, HistoryFetchUsesServiceLevelCoroutineAdapter) {
   EXPECT_TRUE(spec.range_ready({from, to}));
 }
 
+// A history read's answer, as a coroutine taking it by value (a gmock action
+// must not be a capturing lambda coroutine).
+scada::CoStatusOr<scada::HistoryReadRawResult> HistoryOf(
+    std::vector<scada::DataValue> values) {
+  co_return scada::HistoryReadRawResult{.values = std::move(values)};
+}
+
+// A formula over two nodes in a view of the last hour -- a graph, a table
+// row's trend -- reads each node's history and shows the formula's own past,
+// and says it is ready from the start of the hour (backlog 1198).
+TEST_F(TimedDataTest, AFormulasHistoryIsComputedFromItsNodesHistory) {
+  const scada::Time from = scada::Now() - std::chrono::hours{1};
+  const auto at = [&](int minutes) {
+    return from + std::chrono::minutes{minutes};
+  };
+  const auto sample = [](double value, scada::Time time) {
+    return scada::DataValue{value, {}, time, time};
+  };
+  EXPECT_CALL(history_service_, HistoryReadRaw(_, _))
+      .WillRepeatedly(
+          [&](scada::ServiceContext, scada::HistoryReadRawDetails details) {
+            if (details.node_id == kDataItemId)
+              return HistoryOf({sample(1, at(1)), sample(3, at(3))});
+            return HistoryOf({sample(10, at(2))});
+          });
+
+  TimedDataSpec spec{
+      service_, std::format("{{{}}} + {{nsu=urn:plant;s=Plant.Temperature}}",
+                            NodeIdToScadaString(kDataItemId))};
+  spec.SetRange({from, kTimedDataCurrentOnly});
+  Drain(executor_);
+
+  std::vector<std::pair<scada::Time, double>> samples;
+  for (const scada::DataValue& value : spec.values()) {
+    double number = 0;
+    if (value.value.get(number))
+      samples.emplace_back(value.source_timestamp, number);
+  }
+  EXPECT_THAT(samples, ElementsAre(Pair(at(2), 11.0), Pair(at(3), 13.0)));
+  EXPECT_EQ(spec.ready_from(), from);
+}
+
 TEST_F(TimedDataTest, DataServicesHistoryCallbackUsesCoroutineAdapter) {
   const auto from = scada::Now();
   const auto to = from + std::chrono::seconds(10);

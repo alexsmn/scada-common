@@ -120,7 +120,9 @@ class BasicTimedDataBuffer final {
     return view().slice(range);
   }
 
-  const T& at(size_t index) const SCADA_LIFETIME_BOUND { return values_[index]; }
+  const T& at(size_t index) const SCADA_LIFETIME_BOUND {
+    return values_[index];
+  }
 
   const std::vector<T>& values() const SCADA_LIFETIME_BOUND { return values_; }
 
@@ -151,6 +153,13 @@ class BasicTimedDataBuffer final {
   void AddObserver(BasicTimedDataViewObserver<T>& observer,
                    const scada::TimeRange& range);
   void RemoveObserver(BasicTimedDataViewObserver<T>& observer);
+
+  // The union of the ranges the observers asked for, sorted and disjoint; an
+  // observer of the current value only adds none.
+  const std::vector<scada::TimeRange>& observed_ranges() const
+      SCADA_LIFETIME_BOUND {
+    return observed_ranges_;
+  }
 
   // Readiness.
 
@@ -198,7 +207,7 @@ class BasicTimedDataBuffer final {
                           scada::Time hi);
 
   static scada::TimeRange UnionRange(const scada::TimeRange& a,
-                                         const scada::TimeRange& b);
+                                     const scada::TimeRange& b);
 
   // For convenience.
   static constexpr scada::Time timestamp(const T& value) {
@@ -282,8 +291,8 @@ inline void BasicTimedDataBuffer<T>::UpdateObservedRanges() {
 }
 
 template <typename T>
-inline std::optional<scada::TimeRange>
-BasicTimedDataBuffer<T>::FindNextGap() const {
+inline std::optional<scada::TimeRange> BasicTimedDataBuffer<T>::FindNextGap()
+    const {
   return FindFirstGap(observed_ranges_, ready_ranges_);
 }
 
@@ -298,8 +307,7 @@ inline void BasicTimedDataBuffer<T>::AddReadyRange(
 }
 
 template <typename T>
-inline void BasicTimedDataBuffer<T>::MarkDirty(
-    const scada::TimeRange& range) {
+inline void BasicTimedDataBuffer<T>::MarkDirty(const scada::TimeRange& range) {
   if (batch_depth_ > 0) {
     dirty_ = dirty_ ? UnionRange(*dirty_, range) : range;
     return;
@@ -344,14 +352,14 @@ inline bool BasicTimedDataBuffer<T>::InsertOrUpdate(const T& value) {
 }
 
 template <typename T>
-inline void BasicTimedDataBuffer<T>::ClearRange(
-    const scada::TimeRange& range) {
+inline void BasicTimedDataBuffer<T>::ClearRange(const scada::TimeRange& range) {
   scada::base::Check(!scada::IsNull(range.first));
-  scada::base::Check(scada::IsNull(range.second) || range.first <= range.second);
+  scada::base::Check(scada::IsNull(range.second) ||
+                     range.first <= range.second);
 
   auto i = LowerBound(values_, range.first);
   auto j = scada::IsNull(range.second) ? values_.size()
-                                  : UpperBound(values_, range.second);
+                                       : UpperBound(values_, range.second);
   if (i == j)
     return;
   values_.erase(values_.begin() + i, values_.begin() + j);
@@ -412,8 +420,7 @@ inline void BasicTimedDataBuffer<T>::ReplaceRange(std::span<T> values) {
     return;
   }
 
-  scada::TimeRange changed{timestamp(values.front()),
-                               timestamp(values.back())};
+  scada::TimeRange changed{timestamp(values.front()), timestamp(values.back())};
 
   // Optimization: if all new values relate to the same position in history,
   // not overlapping other values, then insert them as whole.
@@ -458,7 +465,7 @@ inline void BasicTimedDataBuffer<T>::TrimToObservedRanges() {
 
     size_t keep_begin = LowerBound(values_, hull_first);
     size_t keep_end = scada::IsNull(hull_last) ? values_.size()
-                                          : UpperBound(values_, hull_last);
+                                               : UpperBound(values_, hull_last);
     if (keep_end < values_.size())
       values_.erase(values_.begin() + keep_end, values_.end());
     if (keep_begin > 0)
@@ -508,7 +515,7 @@ inline scada::TimeRange BasicTimedDataBuffer<T>::UnionRange(
     const scada::TimeRange& b) {
   scada::Time first = std::min(a.first, b.first);
   scada::Time second = (scada::IsNull(a.second) || scada::IsNull(b.second))
-                               ? scada::kNullTime
-                               : std::max(a.second, b.second);
+                           ? scada::kNullTime
+                           : std::max(a.second, b.second);
   return {first, second};
 }
