@@ -299,6 +299,8 @@ const std::vector<std::vector<std::string>>* SelectFieldPaths(
       return &opcua::StandardEventFieldPaths();
     case scada::EventFilter::Fields::kStandardWithConditions:
       return &opcua::ConditionEventFieldPaths();
+    case scada::EventFilter::Fields::kStandardWithAlarms:
+      return &opcua::AlarmEventFieldPaths();
     case scada::EventFilter::Fields::kScadaWithConditions:
       return &opcua::ScadaConditionEventFieldPaths();
   }
@@ -335,6 +337,8 @@ scada::EventFilter EventFilterFromJson(const boost::json::object& obj) {
       out.fields = scada::EventFilter::Fields::kStandard;
     else if (paths == opcua::ConditionEventFieldPaths())
       out.fields = scada::EventFilter::Fields::kStandardWithConditions;
+    else if (paths == opcua::AlarmEventFieldPaths())
+      out.fields = scada::EventFilter::Fields::kStandardWithAlarms;
     else if (paths == opcua::ScadaConditionEventFieldPaths())
       out.fields = scada::EventFilter::Fields::kScadaWithConditions;
   }
@@ -404,6 +408,20 @@ scada::MonitoringFilter ToScadaFilter(
 }
 }  // namespace
 
+// The queue an event MonitoredItem asks for when its caller names none. For an
+// event item a queueSize of 1 means only "the minimum queue size the Server
+// requires" (OPC UA Part 4 §7.21 MonitoringParameters,
+// https://reference.opcfoundation.org/Core/Part4/v105/docs/7.21): with it, of
+// two events raised in one publishing interval a server kept one, and every
+// event subscriber lost the other — the client's journal dropped an
+// open62541 alarm's return to normal ~50 ms after its raise (measured
+// 2026-11-30). 0 would ask for the server's default, but our own server
+// revises 0 to 1. A server revises a larger request down to its own maximum
+// (ours: `max_queue_size`, 10 by default, in
+// scada-server-framework/modules/opcua/opcua_module.h). A data item keeps 1:
+// the latest value is all its subscribers want.
+constexpr size_t kDefaultEventQueueSize = 1000;
+
 opcua::MonitoringParameters ToOpcua(const scada::MonitoringParameters& v) {
   opcua::MonitoringParameters out;
   out.sampling_interval_ms =
@@ -412,7 +430,10 @@ opcua::MonitoringParameters ToOpcua(const scada::MonitoringParameters& v) {
                 .count()
           : 0.0;
   out.filter = ToOpcuaFilter(v.filter);
-  out.queue_size = static_cast<opcua::UInt32>(v.queue_size.value_or(1));
+  out.queue_size = static_cast<opcua::UInt32>(
+      v.queue_size.value_or(std::holds_alternative<scada::EventFilter>(v.filter)
+                                ? kDefaultEventQueueSize
+                                : 1));
   return out;
 }
 scada::MonitoringParameters ToScada(const opcua::MonitoringParameters& v) {

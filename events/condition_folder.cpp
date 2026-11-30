@@ -71,6 +71,15 @@ bool ConditionFolder::IsNewer(const scada::Event& candidate,
     return true;
   if (candidate.time != latest.time)
     return candidate.time > latest.time;
+  // open62541 sends its Conditions' notifications with a null Time (measured
+  // 2026-11-30, though the fixture writes the Condition's Time first), so two
+  // of them tie. ReceiveTime is stamped by the same server as it receives each
+  // one (OPC UA Part 5 §6.4.2 BaseEventType,
+  // https://reference.opcfoundation.org/Core/Part5/v105/docs/6.4.2), so it
+  // keeps the server's order. A third-party server's EventIds are hashes of
+  // its bytes, which order nothing.
+  if (candidate.receive_time != latest.receive_time)
+    return candidate.receive_time > latest.receive_time;
   return candidate.event_id > latest.event_id;
 }
 

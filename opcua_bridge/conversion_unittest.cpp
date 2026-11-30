@@ -644,6 +644,55 @@ TEST(ConversionTest, ForeignConditionNotificationKeepsItsIdentity) {
   EXPECT_EQ(event->severity, 700u);
 }
 
+// An event item names a queue unless its caller did: for an event item a
+// queueSize of 1 means only the server's minimum (OPC UA Part 4 §7.21), and of
+// two events in one publishing interval a server then keeps one. A data item
+// keeps 1.
+TEST(ConversionTest, AnEventItemAsksForAQueue) {
+  scada::MonitoringParameters events;
+  events.filter = scada::EventFilter{};
+  EXPECT_GT(ToOpcua(events).queue_size, 1u);
+
+  events.queue_size = 5;
+  EXPECT_EQ(ToOpcua(events).queue_size, 5u);
+
+  EXPECT_EQ(ToOpcua(scada::MonitoringParameters{}).queue_size, 1u);
+}
+
+// The alarm list asks a third-party server for ActiveState/Id too, and its
+// notification is told apart by length (backlog 1055).
+TEST(ConversionTest, ForeignAlarmNotificationKeepsItsActiveState) {
+  scada::MonitoringParameters params;
+  params.filter = scada::EventFilter{
+      .fields = scada::EventFilter::Fields::kStandardWithAlarms};
+  const opcua::MonitoringParameters wire = ToOpcua(params);
+  ASSERT_TRUE(wire.filter.has_value());
+  const auto* json = std::get_if<boost::json::value>(&*wire.filter);
+  ASSERT_NE(json, nullptr);
+  EXPECT_EQ(opcua::ParseEventFilterFieldPaths(*json),
+            opcua::AlarmEventFieldPaths());
+
+  const auto& paths = opcua::AlarmEventFieldPaths();
+  opcua::EventFieldList list;
+  list.client_handle = 3;
+  list.event_fields.resize(paths.size());
+  list.event_fields[0] = opcua::Variant{opcua::ByteString(16, '\x5a')};
+  list.event_fields[1] = opcua::Variant{opcua::NodeId{2001, 2}};
+  list.event_fields[8] =
+      opcua::Variant{opcua::NodeId{opcua::String{"Plant.HighTemperature"}, 2}};
+  list.event_fields[9] = opcua::Variant{true};
+  list.event_fields[10] = opcua::Variant{true};
+
+  const scada::MonitoredItemNotification notification =
+      ToScada(opcua::ItemNotification{list});
+  const auto* notified = std::get_if<scada::EventNotification>(&notification);
+  ASSERT_NE(notified, nullptr);
+  const auto* event = std::any_cast<scada::Event>(&notified->event);
+  ASSERT_NE(event, nullptr);
+  EXPECT_TRUE(event->acked);
+  EXPECT_TRUE(event->active);
+}
+
 // --- Locale negotiation across the bridge ---------------------------------
 //
 // The two ServiceContexts and the two SessionConnectParams are separate types

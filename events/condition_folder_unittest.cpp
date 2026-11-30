@@ -67,4 +67,27 @@ TEST(ConditionFolderTest, ConditionScopeAcknowledgesEveryEarlierState) {
   EXPECT_TRUE(current.is_valid());
 }
 
+// open62541 sends its Conditions' notifications with a null Time; the later
+// one, by the server's ReceiveTime, is the row's state even when its EventId,
+// a hash of a third-party server's bytes, is the smaller (backlog 1055).
+TEST(ConditionFolderTest, ANullTimeIsOrderedByReceiveTime) {
+  ConditionFolder folder{ConditionFolder::AckScope::kCondition};
+  const scada::NodeId condition{scada::String{"HighTemperature"}, 5};
+  const scada::Time t0 = scada::Now();
+
+  scada::Event first =
+      MakeNotification(900, condition, false, scada::kNullTime);
+  first.receive_time = t0;
+  first.message = scada::LocalizedText{u"The alarm severity has increased"};
+  scada::Event second =
+      MakeNotification(100, condition, true, scada::kNullTime);
+  second.receive_time = t0 + std::chrono::microseconds(45);
+  second.message = scada::LocalizedText{u"Coolant low"};
+
+  folder.Fold(first);
+  const scada::Event current = folder.Fold(second);
+  EXPECT_TRUE(current.active);
+  EXPECT_EQ(current.message.text, u"Coolant low");
+}
+
 }  // namespace

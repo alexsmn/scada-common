@@ -16,7 +16,9 @@
 #include "scada/read_value_id.h"
 #include "scada/standard_node_ids.h"
 
+#include <optional>
 #include <ranges>
+#include <string_view>
 
 #include "base/debug_util.h"
 
@@ -57,6 +59,34 @@ bool IsDeviceTraceEvent(const scada::Event& event) {
          event.event_type_id == scada::devices::id::DeviceFrameEventType;
 }
 
+// The select list to ask for after a server refused `fields`, or nothing when
+// there is no smaller one.
+std::optional<scada::EventFilter::Fields> FewerFields(
+    scada::EventFilter::Fields fields) {
+  switch (fields) {
+    case scada::EventFilter::Fields::kStandardWithAlarms:
+      return scada::EventFilter::Fields::kStandardWithConditions;
+    case scada::EventFilter::Fields::kStandardWithConditions:
+      return scada::EventFilter::Fields::kStandard;
+    default:
+      return std::nullopt;
+  }
+}
+
+// How the log names a select list.
+std::string_view FieldsName(scada::EventFilter::Fields fields) {
+  switch (fields) {
+    case scada::EventFilter::Fields::kStandardWithAlarms:
+      return "the alarm fields";
+    case scada::EventFilter::Fields::kStandardWithConditions:
+      return "the Condition fields";
+    case scada::EventFilter::Fields::kStandard:
+      return "the standard event fields only";
+    default:
+      return "the SCADA fields";
+  }
+}
+
 }  // namespace
 
 EventFetcher::EventFetcher(EventFetcherContext&& context)
@@ -75,12 +105,11 @@ EventFetcher::EventFetcher(EventFetcherContext&& context)
   // Our server is asked for its SCADA field list plus its Condition fields by
   // name (backlog 1117); a server built before them projects those as null,
   // which reads back as plain events. A third-party server is asked for the
-  // standard fields and the Condition fields by name; one that does not know
-  // AcknowledgeableConditionType may reject that whole filter, and is then
-  // asked for the standard fields alone (OnEventNotification).
-  Subscribe(foreign_server_
-                ? scada::EventFilter::Fields::kStandardWithConditions
-                : scada::EventFilter::Fields::kScadaWithConditions);
+  // standard fields and the alarm fields by name; one that does not know
+  // AlarmConditionType, or AcknowledgeableConditionType, may reject that whole
+  // filter, and is then asked for one list less (OnEventNotification).
+  Subscribe(foreign_server_ ? scada::EventFilter::Fields::kStandardWithAlarms
+                            : scada::EventFilter::Fields::kScadaWithConditions);
 }
 
 void EventFetcher::Subscribe(scada::EventFilter::Fields fields) {
@@ -121,15 +150,17 @@ void EventFetcher::OnEventNotification(scada::Status status, std::any event) {
     // names a type it does not have, though OPC UA Part 4 §7.22.3 EventFilter
     // (https://reference.opcfoundation.org/Core/Part4/v105/docs/7.22.3) wants
     // the error reported per clause. Without A&C it has no
-    // AcknowledgeableConditionType, so ask again without the Condition fields.
-    if (subscribed_fields_ ==
-            scada::EventFilter::Fields::kStandardWithConditions &&
-        !received_event_) {
-      LOG_WARNING(*logger_) << std::format(
-          "Event subscription with Condition fields refused ({}); "
-          "subscribing to the standard event fields only",
-          ToString(status));
-      Subscribe(scada::EventFilter::Fields::kStandard);
+    // AcknowledgeableConditionType; a server may also know Conditions but not
+    // alarms. Each refusal asks again with one list less: the alarm fields,
+    // then the Condition fields, then the standard fields alone.
+    if (!received_event_) {
+      if (auto fewer = FewerFields(subscribed_fields_)) {
+        LOG_WARNING(*logger_) << std::format(
+            "Event subscription with {} refused ({}); subscribing to {}",
+            FieldsName(subscribed_fields_), ToString(status),
+            FieldsName(*fewer));
+        Subscribe(*fewer);
+      }
     }
     return;
   }
@@ -160,13 +191,17 @@ scada::Event EventFetcher::PrepareForeignCondition(scada::Event event) {
   if (event.foreign_event_id.empty())
     event.foreign_event_id = scada::EncodeEventIdByteString(event.event_id);
 
-  // A third-party server is not asked for ActiveState (its select list stops
-  // at AcknowledgeableConditionType, which a server without AlarmConditionType
-  // may still know), so its alarm state is unknown here. It is taken as
-  // standing until acknowledged — what the alarm list did for every event
-  // before backlog 1117 — so an acknowledged Condition leaves the list rather
-  // than staying forever as "active, acknowledged".
-  event.active = !event.acked;
+  // A server that refused ActiveState/Id (OPC UA Part 9 §5.8.2
+  // AlarmConditionType,
+  // https://reference.opcfoundation.org/Core/Part9/v105/docs/5.8.2) leaves its
+  // alarm state unknown. It is then taken as standing until acknowledged —
+  // what the alarm list did for every event before backlog 1117 — so an
+  // acknowledged Condition leaves the list rather than staying forever as
+  // "active, acknowledged". Otherwise the server's own ActiveState stands: a
+  // Condition that is not an alarm projects it as null, which reads as not
+  // active, so it is retained only until acknowledged, as before.
+  if (!KnowsActiveState())
+    event.active = !event.acked;
   return event;
 }
 
@@ -187,8 +222,11 @@ void EventFetcher::OnForeignAcked(scada::EventId event_id) {
     return;
   if (auto current =
           condition_folder_.AcknowledgeLocally(event_id, scada::Now())) {
-    // Known only as standing-until-acknowledged (PrepareForeignCondition).
-    current->active = false;
+    // Known only as standing-until-acknowledged (PrepareForeignCondition)
+    // where the server refused ActiveState; otherwise an alarm still active
+    // stays on the list, acknowledged, until the server says it cleared.
+    if (!KnowsActiveState())
+      current->active = false;
     StoreCurrentEvents({&*current, 1});
     return;
   }

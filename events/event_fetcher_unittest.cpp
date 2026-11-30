@@ -325,11 +325,12 @@ TEST(EventFetcherTest, ForeignServerSubscriptionAsksForStandardFields) {
 
   const scada::EventFilter& filter = SubscribedFilter(context, 0);
   EXPECT_TRUE(filter.of_type.empty());
-  EXPECT_EQ(filter.fields, scada::EventFilter::Fields::kStandardWithConditions);
+  EXPECT_EQ(filter.fields, scada::EventFilter::Fields::kStandardWithAlarms);
 }
 
-// open62541 without A&C refuses the Condition fields outright; the fetcher
-// then asks again for the standard fields alone.
+// open62541 without A&C refuses the alarm fields and then the Condition fields
+// outright; the fetcher asks again with one list less each time, down to the
+// standard fields alone.
 TEST(EventFetcherTest, ForeignServerRefusingConditionFieldsFallsBack) {
   TestContext context;
   TestEventObserver observer;
@@ -338,12 +339,24 @@ TEST(EventFetcherTest, ForeignServerRefusingConditionFieldsFallsBack) {
   context.system_events_item().NotifyEvent({},
                                            scada::StatusCode::Bad_WrongNodeId);
   Drain(context.executor);
-
   ASSERT_EQ(context.monitored_item_service.items.size(), 2u);
   EXPECT_EQ(SubscribedFilter(context, 1).fields,
-            scada::EventFilter::Fields::kStandard);
+            scada::EventFilter::Fields::kStandardWithConditions);
 
   context.monitored_item_service.items.at(1)->NotifyEvent(
+      {}, scada::StatusCode::Bad_WrongNodeId);
+  Drain(context.executor);
+  ASSERT_EQ(context.monitored_item_service.items.size(), 3u);
+  EXPECT_EQ(SubscribedFilter(context, 2).fields,
+            scada::EventFilter::Fields::kStandard);
+
+  // The smallest list has nothing to fall back to.
+  context.monitored_item_service.items.at(2)->NotifyEvent(
+      {}, scada::StatusCode::Bad_WrongNodeId);
+  Drain(context.executor);
+  EXPECT_EQ(context.monitored_item_service.items.size(), 3u);
+
+  context.monitored_item_service.items.at(2)->NotifyEvent(
       std::any{MakeEvent(42, scada::NodeId{1, 100})});
   Drain(context.executor);
   EXPECT_EQ(observer.event_count, 1u);
@@ -405,6 +418,110 @@ TEST(EventFetcherTest, ForeignConditionIsAcknowledgedOnTheCondition) {
   EXPECT_TRUE(call.arguments[1].get_if<scada::LocalizedText>());
   EXPECT_TRUE(context.event_storage.events().empty());
   EXPECT_FALSE(context.fetcher->IsAcking());
+}
+
+namespace {
+
+scada::Event MakeAlarmEvent(scada::EventId event_id,
+                            const scada::NodeId& condition_id,
+                            bool acked,
+                            bool active) {
+  scada::Event event = MakeConditionEvent(event_id, condition_id, acked);
+  event.active = active;
+  return event;
+}
+
+}  // namespace
+
+// A third-party alarm reports its ActiveState (OPC UA Part 9 §5.8.2): one
+// acknowledged while it still stands stays on the list until it clears
+// (ISA-18.2), rather than leaving it at the acknowledgement (backlog 1055).
+TEST(EventFetcherTest, ForeignAlarmAckedWhileActiveStaysUntilItClears) {
+  TestContext context;
+  TestEventObserver observer;
+  context.StartFetcher(observer, /*foreign_server=*/true);
+  const scada::NodeId condition{scada::String{"HighTemperature"}, 5};
+
+  context.system_events_item().NotifyEvent(std::any{
+      MakeAlarmEvent(1001, condition, /*acked=*/false, /*active=*/true)});
+  context.system_events_item().NotifyEvent(std::any{
+      MakeAlarmEvent(1002, condition, /*acked=*/true, /*active=*/true)});
+  Drain(context.executor);
+
+  ASSERT_EQ(context.event_storage.events().size(), 1u);
+  const scada::Event& stored = context.event_storage.events().begin()->second;
+  EXPECT_TRUE(stored.acked);
+  EXPECT_TRUE(stored.active);
+
+  context.system_events_item().NotifyEvent(std::any{
+      MakeAlarmEvent(1003, condition, /*acked=*/true, /*active=*/false)});
+  Drain(context.executor);
+  EXPECT_TRUE(context.event_storage.events().empty());
+}
+
+// An alarm that cleared before anyone acknowledged it is kept, as cleared and
+// unacknowledged, not shown as standing.
+TEST(EventFetcherTest, ForeignAlarmClearedUnackedIsKeptAsCleared) {
+  TestContext context;
+  TestEventObserver observer;
+  context.StartFetcher(observer, /*foreign_server=*/true);
+  const scada::NodeId condition{scada::String{"HighTemperature"}, 5};
+
+  context.system_events_item().NotifyEvent(std::any{
+      MakeAlarmEvent(1001, condition, /*acked=*/false, /*active=*/true)});
+  context.system_events_item().NotifyEvent(std::any{
+      MakeAlarmEvent(1002, condition, /*acked=*/false, /*active=*/false)});
+  Drain(context.executor);
+
+  ASSERT_EQ(context.event_storage.events().size(), 1u);
+  const scada::Event& stored = context.event_storage.events().begin()->second;
+  EXPECT_FALSE(stored.acked);
+  EXPECT_FALSE(stored.active);
+}
+
+// Acknowledging a standing alarm here keeps it on the list, acknowledged; it
+// leaves once the server reports it cleared.
+TEST(EventFetcherTest, ForeignAlarmAckedHereWhileActiveStays) {
+  TestContext context;
+  TestEventObserver observer;
+  context.StartFetcher(observer, /*foreign_server=*/true);
+  const scada::NodeId condition{scada::String{"HighTemperature"}, 5};
+
+  context.system_events_item().NotifyEvent(std::any{
+      MakeAlarmEvent(1001, condition, /*acked=*/false, /*active=*/true)});
+  Drain(context.executor);
+
+  context.fetcher->AcknowledgeEvent(1001);
+  Drain(context.executor);
+
+  ASSERT_EQ(context.method_service.calls.size(), 1u);
+  ASSERT_EQ(context.event_storage.events().size(), 1u);
+  const scada::Event& stored = context.event_storage.events().begin()->second;
+  EXPECT_TRUE(stored.acked);
+  EXPECT_TRUE(stored.active);
+}
+
+// A server that refused the alarm fields leaves the state unknown; its
+// Conditions are then taken as standing until acknowledged.
+TEST(EventFetcherTest, ForeignConditionWithoutActiveStateStandsUntilAcked) {
+  TestContext context;
+  TestEventObserver observer;
+  context.StartFetcher(observer, /*foreign_server=*/true);
+  context.system_events_item().NotifyEvent({},
+                                           scada::StatusCode::Bad_WrongNodeId);
+  Drain(context.executor);
+  ASSERT_EQ(context.monitored_item_service.items.size(), 2u);
+  auto& item = *context.monitored_item_service.items.at(1);
+  const scada::NodeId condition{scada::String{"HighTemperature"}, 5};
+
+  item.NotifyEvent(std::any{MakeConditionEvent(1001, condition, false)});
+  Drain(context.executor);
+  ASSERT_EQ(context.event_storage.events().size(), 1u);
+  EXPECT_TRUE(context.event_storage.events().begin()->second.active);
+
+  context.fetcher->AcknowledgeEvent(1001);
+  Drain(context.executor);
+  EXPECT_TRUE(context.event_storage.events().empty());
 }
 
 // A plain event has no Condition to call; it is acknowledged on this side.
