@@ -8,6 +8,8 @@
 #include "timed_data/timed_data_spec.h"
 #include "timed_data/timed_data_util.h"
 
+#include <algorithm>
+
 ExpressionTimedData::ExpressionTimedData(
     std::unique_ptr<ScadaExpression> expression,
     std::vector<std::shared_ptr<TimedData>> operands)
@@ -78,7 +80,8 @@ scada::Time ExpressionTimedData::GetOperandsReadyFrom() const {
 void ExpressionTimedData::CalculateValuesInRange(
     const scada::TimeRange& range) {
   scada::base::Check(!scada::IsNull(range.first));
-  scada::base::Check(scada::IsNull(range.second) || range.first <= range.second);
+  scada::base::Check(scada::IsNull(range.second) ||
+                     range.first <= range.second);
 
   // Coalesce the per-value inserts below into a single observer notification.
   auto batch = buffer_.BeginUpdate();
@@ -115,7 +118,8 @@ void ExpressionTimedData::CalculateValuesInRange(
 
       ScadaExpression::Item& item = expression_->items[i];
 
-      if (scada::IsNull(update_time) || update_time < item.value.source_timestamp)
+      if (scada::IsNull(update_time) ||
+          update_time < item.value.source_timestamp)
         update_time = item.value.source_timestamp;
 
       // Check iterator reached end.
@@ -224,12 +228,21 @@ bool ExpressionTimedData::CalculateCurrent() {
 
 void ExpressionTimedData::OnTimedDataUpdates(
     std::span<const scada::DataValue> values) {
-  scada::base::Check(historical());
-  scada::base::Check(!values.empty());
-  scada::base::Check(values.front().source_timestamp >= ready_from_);
+  // An operand's buffer tells every observer of each change, whatever range
+  // each asked for (TimedDataBuffer::NotifyRange), so this hears an operand
+  // that another view keeps history of -- a node in a table beside a formula
+  // over it -- while it keeps none itself, and samples from before its own
+  // ready range. Their timestamps are the server's, so neither is an
+  // invariant: only the computed range, from |ready_from_| on, is recomputed.
+  if (!historical() || values.empty())
+    return;
+  const scada::Time from =
+      std::max(values.front().source_timestamp, ready_from_);
+  const scada::Time to = values.back().source_timestamp;
+  if (to < from)
+    return;
 
-  scada::TimeRange range{values.front().source_timestamp,
-                             values.back().source_timestamp};
+  scada::TimeRange range{from, to};
 
   // Clear then recompute the affected range as one logical change; the batch
   // inside CalculateValuesInRange coalesces the recomputed values into a single
