@@ -250,6 +250,15 @@ inline scada::StatusCode ToScada(opcua::StatusCode c) {
     // unrelated core enumerator.
     case opcua::StatusCode::Bad_ServiceUnsupported:
       return scada::StatusCode::Bad_NotSupported;
+    // A method called with too few or too many arguments (OPC UA Part 4
+    // §5.12.2.4 StatusCodes, Table 61,
+    // https://reference.opcfoundation.org/Core/Part4/v105/docs/5.12.2.4): to a
+    // core caller, its arguments were invalid.
+    case opcua::StatusCode::Bad_ArgumentsMissing:
+    case opcua::StatusCode::Bad_TooManyArguments:
+      return scada::StatusCode::Bad_WrongCallArguments;
+    case opcua::StatusCode::Bad_InternalError:
+      return scada::StatusCode::Bad;
     // A secured channel saw a replayed or out-of-order chunk and is being
     // torn down (OPC UA Part 6 §6.7.2.4): to a caller the link is gone.
     case opcua::StatusCode::Bad_SequenceNumberInvalid:

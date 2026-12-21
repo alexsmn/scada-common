@@ -619,6 +619,38 @@ MonitoredItemServiceAdapter::CreateSubscription(
           std::move(*result), context, tracer_, translate_message_)};
 }
 
+// --- ConditionRefreshSource ---------------------------------------------
+opcua::Awaitable<std::vector<opcua::Event>>
+ConditionRefreshSourceAdapter::GetRetainedConditions(
+    opcua::ServiceContext context,
+    opcua::ReadValueId item_to_monitor,
+    std::optional<opcua::MonitoringFilter> filter) {
+  // The item's content filter, read the way the item itself was created.
+  scada::EventFilter event_filter;
+  if (filter) {
+    const scada::MonitoringParameters parameters =
+        ToScada(opcua::MonitoringParameters{.filter = std::move(filter)});
+    if (const auto* parsed =
+            std::get_if<scada::EventFilter>(&parameters.filter))
+      event_filter = *parsed;
+  }
+  const SourceNamePacking packing =
+      scada::RequestsPackedStrings(context.locale_ids())
+          ? SourceNamePacking::kPacked
+          : SourceNamePacking::kResolved;
+  std::vector<scada::Event> events = co_await inner_->GetRetainedConditions(
+      ToScada(context), ToScada(item_to_monitor.node_id),
+      std::move(event_filter));
+  std::vector<opcua::Event> result;
+  result.reserve(events.size());
+  for (scada::Event& event : events) {
+    event.message =
+        scada::ResolveLocalizedText(event.message, context.locale_ids());
+    result.push_back(ToOpcua(event, packing));
+  }
+  co_return result;
+}
+
 // --- Authenticator ------------------------------------------------------
 opcua::CoStatusOr<opcua::AuthenticationResult>
 AuthenticatorAdapter::Authenticate(opcua::LocalizedText user_name,
