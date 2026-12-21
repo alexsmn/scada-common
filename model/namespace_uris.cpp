@@ -113,4 +113,12 @@ ServerKind ClassifyServer(std::span<const std::string> server_namespace_uris) {
              : ServerKind::kForeign;
 }
 
+ServerKind ClassifyServer(std::span<const std::string> server_namespace_uris,
+                          bool has_data_items_folder) {
+  return ClassifyServer(server_namespace_uris) == ServerKind::kOurs &&
+                 has_data_items_folder
+             ? ServerKind::kOurs
+             : ServerKind::kForeign;
+}
+
 }  // namespace scada::model

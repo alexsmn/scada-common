@@ -51,4 +51,15 @@ enum class ServerKind {
 // docs/product/multi-server-and-distribution.md, "foreign server" item 1.
 ServerKind ClassifyServer(std::span<const std::string> server_namespace_uris);
 
+// Classifies a server by its NamespaceArray and by whether its ObjectsFolder
+// (i=85) holds the SCADA DataItems folder. A `scada-proxy` publishes the SCADA
+// namespace whatever is behind it (it serves the SCADA types, its own users and
+// method nodes), but hosts DataItems only when a tier of ours behind it serves
+// one (docs/product/web-any-server.md, section 2). So a gateway whose only
+// downstreams are third-party servers is foreign to a client, as a direct
+// third-party server is; the namespace alone answers for a direct connection.
+// The URI is still required: a foreign server's own "DataItems" is not ours.
+ServerKind ClassifyServer(std::span<const std::string> server_namespace_uris,
+                          bool has_data_items_folder);
+
 }  // namespace scada::model

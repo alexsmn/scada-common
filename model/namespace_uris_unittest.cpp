@@ -40,5 +40,27 @@ TEST(ClassifyServerTest, ASiblingUriIsNotOurs) {
   EXPECT_EQ(ClassifyServer(uris), ServerKind::kForeign);
 }
 
+// A scada-proxy publishes our namespace whatever is behind it; only a tier of
+// ours behind it puts DataItems under Objects. Without that folder it is a
+// gateway to third-party servers, which a client treats as foreign
+// (docs/product/web-any-server.md, section 2).
+TEST(ClassifyServerTest, OurNamespaceWithoutDataItemsIsForeign) {
+  const std::vector<std::string> uris = {std::string{kOpcUaNamespaceUri},
+                                         std::string{kScadaNamespaceUri}};
+  EXPECT_EQ(ClassifyServer(uris, /*has_data_items_folder=*/true),
+            ServerKind::kOurs);
+  EXPECT_EQ(ClassifyServer(uris, /*has_data_items_folder=*/false),
+            ServerKind::kForeign);
+}
+
+// A third-party server stays foreign even if something of its own sits where
+// DataItems would: the namespace is still required.
+TEST(ClassifyServerTest, AThirdPartyArrayIsForeignWhateverItsFolders) {
+  const std::vector<std::string> uris = {std::string{kOpcUaNamespaceUri},
+                                         "urn:open62541.server.application"};
+  EXPECT_EQ(ClassifyServer(uris, /*has_data_items_folder=*/true),
+            ServerKind::kForeign);
+}
+
 }  // namespace
 }  // namespace scada::model
