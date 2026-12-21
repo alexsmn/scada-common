@@ -274,6 +274,11 @@ void NodeServiceImpl::NotifyNodeStateChanged(
   signals_.node_state_changed(event);
 }
 
+void NodeServiceImpl::NotifyNodeFetched(const NodeFetchedEvent& event) {
+  subscription_table_.EmitNodeFetched(event);
+  signals_.node_fetched(event);
+}
+
 void NodeServiceImpl::OnModelChanged(const scada::ModelChangeEvent& event) {
   // Service-wide observers are notified regardless of whether the node is
   // resident: consumers that don't hold a NodeRef to the node still rely on

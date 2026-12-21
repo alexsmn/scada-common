@@ -129,6 +129,11 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   void NotifyModelChanged();
   void NotifySemanticChanged();
 
+  // Reports a change of `fetch_status_` as a NodeFetchedEvent, once the
+  // snapshot carrying it is published; deferred while a fetch batch holds the
+  // callback lock.
+  void NotifyFetched();
+
   // Publishes a fresh immutable snapshot built from the working state and
   // notifies observers with it; deferred while a fetch batch holds the
   // callback lock.
@@ -174,6 +179,8 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   bool pending_model_changed_ = false;
   bool pending_semantic_changed_ = false;
   bool pending_state_changed_ = false;
+  // The fetch status before a change not yet reported by NotifyFetched().
+  std::optional<NodeFetchStatus> pending_fetched_from_;
 
   friend class NodeServiceImpl;
 };

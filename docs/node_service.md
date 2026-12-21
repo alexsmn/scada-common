@@ -1,7 +1,8 @@
 # NodeService Design
 
 Status: Living reference
-Last verified against code: 2026-11-27 (the fetch-lifetime bullet under
+Last verified against code: 2026-12-20 (the `node_fetched` bullet under the
+snapshot section); 2026-11-27 (the fetch-lifetime bullet under
 the residency section); 2026-10-26 (the subscription-lifetime bullet
 under the residency section); 2026-08-31 (the type table's notification row and
 the class diagram only: `NodeRefObserver` was replaced by Boost.Signals2
@@ -151,6 +152,16 @@ additionally publishes immutable snapshots:
   inverse reference in their working state and republish their own snapshot;
   unfetched neighbors publish nothing (their working state is replaced
   wholesale when their own fetch completes).
+- A change of a node's fetch status (node in, children in, error, deletion)
+  is reported once as `node_fetched{node_id, old_fetch_status}`, **after** the
+  snapshot and the model/semantic notifications carrying it, so a handler that
+  checks `children_fetched()` can already read the children
+  (`NodeModelImpl::NotifyFetched`). The consolidation onto v3 (`fd20c10d3`,
+  2026-07-11) left the signal connected but never raised, so every consumer
+  that waits for it — the client's alias table (`AliasService`),
+  `NodeAwaitable`, the write and transmission models — waited forever unless
+  the node was already loaded; a formula naming an alias stayed empty. Pinned
+  by `V3NodeServiceTest.AFetchReportsWhenTheChildrenAreIn`.
 
 ![Fetch and snapshot publication sequence](diagrams/node_service_fetch_sequence.svg)
 

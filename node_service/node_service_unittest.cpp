@@ -615,6 +615,33 @@ TEST_F(V3NodeServiceTest, ChildrenReportedOnceAfterNodeAndChildrenFetch) {
   EXPECT_THAT(counts, Each(Pair(_, 1)));
 }
 
+// Regression: v3 never raised NodeFetched, so a consumer waiting for a node's
+// children -- the client's alias table, NodeAwaitable -- waited forever unless
+// the node happened to be loaded already when it subscribed.
+TEST_F(V3NodeServiceTest, AFetchReportsWhenTheChildrenAreIn) {
+  auto& server_address_space = *this->base_env_.server_address_space;
+  this->OpenChannel();
+
+  auto node = this->node_service_->GetNode(server_address_space.kTestNode3Id);
+  bool children_in_when_told = false;
+  boost::signals2::scoped_connection service_wide =
+      this->node_service_->SubscribeNodeFetched(
+          [&](const NodeFetchedEvent& event) {
+            if (event.node_id == node.node_id() && node.children_fetched())
+              children_in_when_told = true;
+          });
+  RecordingNodeObserver per_node;
+  per_node.Connect(node);
+
+  node.StartFetch(NodeFetchStatus::NodeAndChildren);
+  this->DrainExecutor();
+
+  ASSERT_TRUE(node.children_fetched());
+  EXPECT_TRUE(children_in_when_told);
+  EXPECT_THAT(per_node.node_fetched_events,
+              Contains(Field(&NodeFetchedEvent::node_id, node.node_id())));
+}
+
 TEST_F(V3NodeServiceTest, ServiceObserverSeesEventsForNonResidentNodes) {
   this->OpenChannel();
 

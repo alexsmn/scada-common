@@ -179,6 +179,7 @@ class NodeServiceImpl : private NodeServiceImplContext,
   void NotifyModelChanged(const scada::ModelChangeEvent& event);
   void NotifySemanticsChanged(const scada::NodeId& node_id);
   void NotifyNodeStateChanged(const NodeStateChangedEvent& event);
+  void NotifyNodeFetched(const NodeFetchedEvent& event);
 
   void OnFetchNode(const scada::NodeId& node_id,
                    const NodeFetchStatus& requested_status);

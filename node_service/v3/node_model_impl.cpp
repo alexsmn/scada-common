@@ -142,11 +142,13 @@ void NodeModelImpl::OnFetchCompleted() {
   if (pending_semantic_changed_)
     NotifySemanticChanged();
 
+  NotifyFetched();
   NotifyCallbacks();
 }
 
 void NodeModelImpl::OnFetchError(scada::Status&& status) {
   SetFetchStatus(std::move(status), NodeFetchStatus::Max);
+  NotifyFetched();
 }
 
 void NodeModelImpl::OnChildrenFetched(
@@ -252,6 +254,9 @@ void NodeModelImpl::OnChildrenFetched(
 
         NotifyStateChanged();
         NotifyModelChanged();
+        // Last: an observer told the children are in reads them from the
+        // snapshot published above.
+        NotifyFetched();
       });
 }
 
@@ -505,6 +510,7 @@ void NodeModelImpl::StartFetch(const NodeFetchStatus& requested_status) {
 
 void NodeModelImpl::OnNodeDeleted() {
   SetFetchStatus(scada::StatusCode::Bad_WrongNodeId, NodeFetchStatus::Max);
+  NotifyFetched();
 }
 
 void NodeModelImpl::SetFetchStatus(const scada::Status& status,
@@ -514,6 +520,10 @@ void NodeModelImpl::SetFetchStatus(const scada::Status& status,
   if (fetch_status_ == fetch_status)
     return;
 
+  // Several steps before one NotifyFetched report one event, from the status
+  // the first of them left.
+  if (!pending_fetched_from_)
+    pending_fetched_from_ = fetch_status_;
   fetch_status_ = fetch_status;
   fetching_status_ |= fetch_status;
 
@@ -582,6 +592,18 @@ void NodeModelImpl::NotifySemanticChanged() {
   pending_semantic_changed_ = false;
 
   service_.NotifySemanticsChanged(node_id_);
+}
+
+void NodeModelImpl::NotifyFetched() {
+  if (callback_lock_count_ != 0 || !pending_fetched_from_)
+    return;
+
+  const NodeFetchedEvent event{node_id_, *pending_fetched_from_};
+  pending_fetched_from_.reset();
+
+  // The service emits the per-node signal (via its subscription table) and the
+  // service-wide signal.
+  service_.NotifyNodeFetched(event);
 }
 
 void NodeModelImpl::NotifyStateChanged() {
