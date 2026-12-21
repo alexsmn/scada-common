@@ -257,6 +257,21 @@
     </References>
     <Value><uax:Double>-100</uax:Double></Value>
   </UAVariable>
+  <!-- The OPC UA EURange Property (Part 8 §5.3.2.2 BaseAnalogType,
+       https://reference.opcfoundation.org/Core/Part8/v105/docs/5.3.2.2), the
+       range PercentDeadband (§7.2) scales by. Not stored: the configuration
+       node manager computes it from EuLo and EuHi
+       (scada-server-framework/configuration/derived_properties.h), and the
+       schema builder gives it no column. -->
+  <UAVariable NodeId="ns=1;i=15157" BrowseName="EURange" SymbolicName="AnalogItemType_EURange" ParentNodeId="ns=1;i=76" DataType="i=884">
+    <DisplayName Locale="ru">Диапазон EU</DisplayName>
+    <DisplayName Locale="en">EU range</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=76</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAVariable>
   <UAVariable NodeId="ns=1;i=159" BrowseName="EuHi" SymbolicName="AnalogItemType_EuHi" ParentNodeId="ns=1;i=76" DataType="Double">
     <DisplayName Locale="ru">Логический максимум</DisplayName>
     <DisplayName Locale="en">Logical maximum</DisplayName>
@@ -418,11 +433,14 @@
     </References>
     <Value><uax:Int32>0</uax:Int32></Value>
   </UAVariable>
+  <!-- A subtype of the OPC UA DataItemType (Part 8 §5.3.1,
+       https://reference.opcfoundation.org/Core/Part8/v105/docs/5.3.1), so a
+       generic client recognises every SCADA data item as a DataItem. -->
   <UAVariableType NodeId="ns=1;i=239" BrowseName="DataItemType" SymbolicName="DataItemType" DataType="BaseDataType">
     <DisplayName Locale="ru">Объект</DisplayName>
     <DisplayName Locale="en">Object</DisplayName>
     <References>
-      <Reference ReferenceType="HasSubtype" IsForward="false">i=62</Reference>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=2365</Reference>
       <Reference ReferenceType="ns=1;i=150">ns=1;i=67</Reference>
       <Reference ReferenceType="ns=1;i=152">ns=1;i=20</Reference>
       <Reference ReferenceType="HasComponent">ns=1;i=461</Reference>

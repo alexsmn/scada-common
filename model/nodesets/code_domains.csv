@@ -10,6 +10,7 @@ AnalogItemType_Clamping,data_items
 AnalogItemType_Conversion,data_items
 AnalogItemType_Deadband,data_items
 AnalogItemType_DisplayFormat,data_items
+AnalogItemType_EURange,data_items
 AnalogItemType_EngineeringUnits,data_items
 AnalogItemType_EuHi,data_items
 AnalogItemType_EuLo,data_items

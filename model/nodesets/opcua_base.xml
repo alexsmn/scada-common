@@ -54,6 +54,19 @@
   <Node id="NS0.68" class="VariableType" parent="NS0.62" parentReference="NS0.45" supertype="NS0.62" browseName="PropertyType" displayName="PropertyType" dataType="NS0.24">
     <AttributeValue type="Empty" />
   </Node>
+  <!-- The OPC UA DataItemType (Part 8 §5.3.1 DataItemType,
+       https://reference.opcfoundation.org/Core/Part8/v105/docs/5.3.1) and its
+       supertype BaseDataVariableType (Part 5 §7.4). SCADA's own DataItemType
+       (data_items.xml) subtypes it, so every SCADA data item is an OPC UA
+       DataItem. Its two Optional Properties, Definition and ValuePrecision, are
+       not declared: a configuration table takes a column for every Property its
+       type chain declares. -->
+  <Node id="NS0.63" class="VariableType" parent="NS0.62" parentReference="NS0.45" supertype="NS0.62" browseName="BaseDataVariableType" displayName="BaseDataVariableType" dataType="NS0.24">
+    <AttributeValue type="Empty" />
+  </Node>
+  <Node id="NS0.2365" class="VariableType" parent="NS0.63" parentReference="NS0.45" supertype="NS0.63" browseName="DataItemType" displayName="DataItemType" dataType="NS0.24">
+    <AttributeValue type="Empty" />
+  </Node>
   <Node id="NS0.7" class="DataType" parent="NS0.24" parentReference="NS0.45" supertype="NS0.24" browseName="UInt32" displayName="UInt32" />
   <Node id="NS0.78" class="Object" typeDefinition="NS0.58" parent="NS0.87" parentReference="NS0.35" browseName="Mandatory" displayName="Mandatory">
     <Reference type="NS0.40" forward="true" target="NS0.58" targetClass="ObjectType" />
