@@ -239,6 +239,18 @@ TEST(ConversionTest, StatusCodeMapsToStandardOpcUaWireValue) {
             0x80C60000u);  // BadIdentityChangeNotSupported
   EXPECT_EQ(wire(scada::StatusCode::Bad_BrowseNameDuplicated),
             0x80610000u);  // BadBrowseNameDuplicated
+  EXPECT_EQ(wire(scada::StatusCode::Bad_IndexRangeInvalid),
+            0x80360000u);  // BadIndexRangeInvalid
+  EXPECT_EQ(wire(scada::StatusCode::Bad_IndexRangeNoData),
+            0x80370000u);  // BadIndexRangeNoData
+  EXPECT_EQ(wire(scada::StatusCode::Bad_IndexRangeDataMismatch),
+            0x80EA0000u);  // BadIndexRangeDataMismatch
+  EXPECT_EQ(wire(scada::StatusCode::Bad_FilterNotAllowed),
+            0x80450000u);  // BadFilterNotAllowed
+  EXPECT_EQ(wire(scada::StatusCode::Bad_DeadbandFilterInvalid),
+            0x808E0000u);  // BadDeadbandFilterInvalid
+  EXPECT_EQ(wire(scada::StatusCode::Bad_WriteNotSupported),
+            0x80730000u);  // BadWriteNotSupported
   EXPECT_EQ(wire(scada::StatusCode::Bad_Disconnected),
             0x80310000u);  // BadNoCommunication
   EXPECT_EQ(wire(scada::StatusCode::Bad_SessionForcedLogoff),

@@ -14,6 +14,33 @@
 
 #include <ranges>
 
+namespace {
+
+// ValueRank values: OPC UA Part 3 §5.6.2 Variable NodeClass,
+// https://reference.opcfoundation.org/Core/Part3/v105/docs/5.6.2
+constexpr scada::Int32 kAny = -2;
+constexpr scada::Int32 kScalar = -1;
+constexpr scada::Int32 kOneDimension = 1;
+
+// The ValueRank of a node holding `value`: one dimension for an array (a
+// scada::Variant is never multi-dimensional), otherwise `otherwise`.
+scada::Int32 ValueRankOf(const scada::Variant& value, scada::Int32 otherwise) {
+  return value.is_array() ? kOneDimension : otherwise;
+}
+
+// The ArrayDimensions of a node holding `value`: "the maximum supported length
+// of each dimension. If the maximum is unknown the value shall be 0", and
+// "this Attribute shall be null if the Value is not an array" (Part 3 §5.6.2;
+// for a VariableType, §5.6.5,
+// https://reference.opcfoundation.org/Core/Part3/v105/docs/5.6.5).
+scada::Variant ArrayDimensionsOf(const scada::Variant& value) {
+  if (!value.is_array())
+    return {};
+  return scada::Variant{std::vector<scada::UInt32>{0}};
+}
+
+}  // namespace
+
 SyncAttributeServiceImpl::SyncAttributeServiceImpl(
     AttributeServiceImplContext&& context)
     : AttributeServiceImplContext{std::move(context)} {}
@@ -118,13 +145,18 @@ scada::DataValue SyncAttributeServiceImpl::ReadNode(
         return variable->GetValue();
       // Mandatory VariableNode attributes (OPC UA Part 3 §5.6.2,
       // https://reference.opcfoundation.org/Core/Part3/v105/docs/5.6.2). The
-      // node model does not carry these, so return conformant defaults: a
-      // scalar ValueRank, current-read access (these static nodes are not
-      // writable through this service), no historizing, and no minimum sampling
-      // interval. Clients (and the CTT) require these to be readable rather
-      // than Bad_AttributeIdInvalid.
+      // node model does not carry these, so return conformant defaults: the
+      // ValueRank and ArrayDimensions of the value the node holds,
+      // current-read access (these static nodes are not writable through this
+      // service), no historizing, and no minimum sampling interval. Clients
+      // (and the CTT) require these to be readable rather than
+      // Bad_AttributeIdInvalid.
       case scada::AttributeId::ValueRank:
-        return scada::MakeReadResult(scada::Int32{-1});  // Scalar
+        return scada::MakeReadResult(
+            ValueRankOf(variable->GetValue().value, kScalar));
+      case scada::AttributeId::ArrayDimensions:
+        return scada::MakeReadResult(
+            ArrayDimensionsOf(variable->GetValue().value));
       case scada::AttributeId::AccessLevel:
         return scada::MakeReadResult(
             scada::UInt8{scada::access_level::kCurrentRead});
@@ -147,6 +179,15 @@ scada::DataValue SyncAttributeServiceImpl::ReadNode(
         return scada::MakeReadResult(variable_type->data_type().id());
       case scada::AttributeId::Value:
         return scada::MakeReadResult(variable_type->default_value());
+      // ValueRank is mandatory on a VariableType too (OPC UA Part 3 §5.6.5,
+      // https://reference.opcfoundation.org/Core/Part3/v105/docs/5.6.5). A type
+      // with no default value constrains nothing: Any.
+      case scada::AttributeId::ValueRank:
+        return scada::MakeReadResult(
+            ValueRankOf(variable_type->default_value(), kAny));
+      case scada::AttributeId::ArrayDimensions:
+        return scada::MakeReadResult(
+            ArrayDimensionsOf(variable_type->default_value()));
     }
   }
 

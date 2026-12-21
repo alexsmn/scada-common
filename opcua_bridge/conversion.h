@@ -123,7 +123,13 @@ namespace scada::opcua_bridge {
   MAP(Bad_CertificateTimeInvalid, Bad_CertificateTimeInvalid)           \
   MAP(Bad_SecurityModeInsufficient, Bad_SecurityModeInsufficient)       \
   MAP(Bad_IdentityChangeNotSupported, Bad_IdentityChangeNotSupported)   \
-  MAP(Bad_BrowseNameDuplicated, Bad_BrowseNameDuplicated)
+  MAP(Bad_BrowseNameDuplicated, Bad_BrowseNameDuplicated)               \
+  MAP(Bad_IndexRangeInvalid, Bad_IndexRangeInvalid)                     \
+  MAP(Bad_IndexRangeNoData, Bad_IndexRangeNoData)                       \
+  MAP(Bad_IndexRangeDataMismatch, Bad_IndexRangeDataMismatch)           \
+  MAP(Bad_FilterNotAllowed, Bad_FilterNotAllowed)                       \
+  MAP(Bad_DeadbandFilterInvalid, Bad_DeadbandFilterInvalid)             \
+  MAP(Bad_WriteNotSupported, Bad_WriteNotSupported)
 
 // Core codes that share a wire code with an entry in the table above.
 //

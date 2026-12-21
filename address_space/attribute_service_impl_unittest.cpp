@@ -87,6 +87,48 @@ TEST(AttributeServiceImpl, ReadsMandatoryVariableAttributes) {
   EXPECT_EQ(results[4].value, scada::Variant{0.0});
 }
 
+// ValueRank and ArrayDimensions describe the value the node holds: a scalar is
+// ValueRank Scalar with null ArrayDimensions; an array is one dimension of
+// unknown maximum length. OPC UA Part 3 §5.6.2 Variable NodeClass,
+// https://reference.opcfoundation.org/Core/Part3/v105/docs/5.6.2
+TEST(AttributeServiceImpl, ValueRankAndArrayDimensionsFollowTheValue) {
+  TestAddressSpace address_space;
+  const scada::NodeId array_id{701, TestAddressSpace::kNamespaceIndex};
+  address_space.CreateNode(
+      {.node_id = array_id,
+       .node_class = scada::NodeClass::Variable,
+       .type_definition_id = scada::id::BaseVariableType,
+       .parent_id = address_space.kTestNode1Id,
+       .reference_type_id = scada::id::HasComponent,
+       .attributes = scada::NodeAttributes{
+           .browse_name = "TestArray",
+           .display_name = u"TestArray",
+           .value = scada::Variant{std::vector<scada::Int32>{1, 2, 3}}}});
+
+  const auto read = [&](const scada::NodeId& node_id,
+                        scada::AttributeId attribute_id) {
+    const std::vector<scada::ReadValueId> inputs{
+        {.node_id = node_id, .attribute_id = attribute_id}};
+    return address_space.sync_attribute_service_impl
+        .Read(scada::ServiceContext{}, inputs)
+        .at(0);
+  };
+
+  const auto scalar_dimensions =
+      read(address_space.kTestProp1Id, scada::AttributeId::ArrayDimensions);
+  EXPECT_EQ(scalar_dimensions.status_code, scada::StatusCode::Good);
+  EXPECT_TRUE(scalar_dimensions.value.is_null());
+
+  const auto array_rank = read(array_id, scada::AttributeId::ValueRank);
+  EXPECT_EQ(array_rank.status_code, scada::StatusCode::Good);
+  EXPECT_EQ(array_rank.value, scada::Variant{scada::Int32{1}});
+  const auto array_dimensions =
+      read(array_id, scada::AttributeId::ArrayDimensions);
+  EXPECT_EQ(array_dimensions.status_code, scada::StatusCode::Good);
+  EXPECT_EQ(array_dimensions.value,
+            (scada::Variant{std::vector<scada::UInt32>{0}}));
+}
+
 TEST(AttributeServiceImpl, UserAccessLevelIsBoundedByNodeAccessLevel) {
   TestAddressSpace address_space;
 
