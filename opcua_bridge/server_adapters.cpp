@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <any>
+#include <atomic>
 #include <variant>
 
 namespace scada::opcua_bridge {
@@ -27,6 +28,47 @@ std::vector<std::vector<std::string>> ParseWireEventFieldPaths(
   if (!raw_filter)
     return opcua::NormalizeEventFieldPaths({});
   return opcua::ParseEventFilterFieldPaths(*raw_filter);
+}
+
+// A server-synthesized EventId: the wall clock plus a process-wide counter.
+// Unique enough for the "never null" rule, but not resolvable by the
+// Acknowledge method, so only for events that are not acknowledgeable.
+opcua::EventId SynthesizedEventId() {
+  static std::atomic<opcua::UInt64> counter{0};
+  return (static_cast<opcua::UInt64>(opcua::DateTime::Now().ToInternalValue())
+          << 12) |
+         (counter.fetch_add(1, std::memory_order_relaxed) & 0xfff);
+}
+
+// Whether `field_paths` is a select list our own peers ask with: none at all
+// (normalized to DefaultEventFieldPaths) or the SCADA list plus the condition
+// fields (the proxy's downstream event tap). Those peers rebuild a model
+// notification from its private DisassembleEvent layout; anyone else gets the
+// fields it selected.
+bool IsScadaEventFieldList(
+    const std::vector<std::vector<std::string>>& field_paths) {
+  return field_paths == opcua::DefaultEventFieldPaths() ||
+         field_paths == opcua::ScadaConditionEventFieldPaths();
+}
+
+// A model notification (GeneralModelChange or SemanticChange) as a plain
+// BaseEventType event, for projection onto a standard select list. Only the
+// BaseEventType fields are filled; a select clause naming one of the subtype's
+// own fields (Changes) projects as null. The Server object is the notifier
+// these events are raised on, so it is their SourceNode.
+opcua::Event ModelNotificationAsEvent(const std::any& event) {
+  opcua::Event result;
+  result.event_type_id =
+      std::any_cast<scada::SemanticChangeEvent>(&event)
+          ? opcua::NodeId{opcua::id::SemanticChangeEventType}
+          : opcua::NodeId{opcua::id::GeneralModelChangeEventType};
+  result.event_id = SynthesizedEventId();
+  result.time = opcua::DateTime::Now();
+  result.receive_time = result.time;
+  result.severity = opcua::kSeverityMin;
+  result.source_node_id = opcua::NodeId{opcua::id::Server};
+  result.source_name = "Server";
+  return result;
 }
 
 }  // namespace
@@ -470,10 +512,19 @@ opcua::ItemNotification MonitoredItemSubscriptionAdapter::ToItemNotification(
             event_fields = opcua::ProjectEventFields(
                 field_paths,
                 std::any{ToOpcua(*scada_event, source_name_packing_)});
+          } else if (x.event.has_value() &&
+                     !IsScadaEventFieldList(field_paths)) {
+            // A model notification on a standard select list (the web
+            // client's, or any third-party client's): an OfType BaseEventType
+            // where clause admits it, and the client reads one field per
+            // select clause. The private layout below gave such a client two
+            // fields, which it showed as a blank event (backlog 1233).
+            event_fields = opcua::ProjectEventFields(
+                field_paths, std::any{ModelNotificationAsEvent(x.event)});
           } else if (x.event.has_value()) {
             // Non-system SCADA events (GeneralModelChangeEventType,
-            // SemanticChangeEventType) have no OPC UA select-clause projection;
-            // send their full per-type DisassembleEvent layout as the
+            // SemanticChangeEventType) on a SCADA peer's select list: send
+            // their full per-type DisassembleEvent layout as the
             // EventFieldList, which the SCADA client reassembles via
             // AssembleEvent (symmetric SCADA-to-SCADA transport). OPC UA Part 4
             // §7.22.3 EventFilter / EventFieldList,
@@ -500,15 +551,10 @@ opcua::ItemNotification MonitoredItemSubscriptionAdapter::ToItemNotification(
             // synthesized from the wall clock plus a process-wide counter —
             // unique enough for the "never null" rule, but not resolvable by
             // the Acknowledge method (overflow events are not ackable).
-            static std::atomic<opcua::UInt64> counter{0};
             opcua::Event overflow_event;
             overflow_event.event_type_id =
                 opcua::NodeId{opcua::id::EventQueueOverflowEventType};
-            overflow_event.event_id =
-                (static_cast<opcua::UInt64>(
-                     opcua::DateTime::Now().ToInternalValue())
-                 << 12) |
-                (counter.fetch_add(1, std::memory_order_relaxed) & 0xfff);
+            overflow_event.event_id = SynthesizedEventId();
             overflow_event.time = opcua::DateTime::Now();
             overflow_event.receive_time = overflow_event.time;
             overflow_event.severity = opcua::kSeverityCritical;

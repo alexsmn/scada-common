@@ -2,6 +2,7 @@
 
 #include "opcua/events/event_filter.h"
 #include "scada/co_result.h"
+#include "scada/event.h"
 #include "scada/history_service.h"
 #include "scada/locale_negotiation.h"
 
@@ -167,6 +168,87 @@ TEST(ServerAdapterTest, EventNotificationProjectsRealFieldValuesToOpcua) {
   // https://reference.opcfoundation.org/Core/Part5/v105/docs/6.4.2
   EXPECT_EQ(event_fields->event_fields[2].get<opcua::ByteString>(),
             opcua::EncodeEventIdByteString(77));
+}
+
+// Publishes `event` once on an event item created with `filter` (none when
+// absent), and returns the wire fields it carries.
+std::vector<opcua::Variant> PublishModelNotification(
+    std::any event,
+    std::optional<opcua::MonitoringFilter> filter) {
+  auto fake = std::make_unique<FakeMonitoredItemSubscription>();
+  fake->next = scada::EventNotification{.item_id = 1,
+                                        .client_handle = 55,
+                                        .status = scada::StatusCode::Good,
+                                        .event = std::move(event)};
+  MonitoredItemSubscriptionAdapter adapter{
+      std::move(fake), opcua::ServiceContext{}, Tracer::None()};
+
+  opcua::MonitoredItemCreateRequest request;
+  request.item_to_monitor = {.node_id = opcua::NodeId{2253u},
+                             .attribute_id = opcua::AttributeId::EventNotifier};
+  request.requested_parameters.client_handle = 55;
+  request.requested_parameters.filter = std::move(filter);
+
+  boost::asio::io_context io;
+  std::optional<opcua::StatusOr<std::vector<opcua::ItemNotification>>>
+      read_result;
+  boost::asio::co_spawn(
+      io,
+      [&]() -> opcua::Awaitable<void> {
+        std::vector<opcua::MonitoredItemCreateRequest> requests;
+        requests.push_back(request);
+        co_await adapter.AddItems(std::move(requests));
+        read_result = co_await adapter.ReadNext(10);
+      },
+      boost::asio::detached);
+  io.run();
+
+  EXPECT_TRUE(read_result.has_value() && read_result->ok() &&
+              (*read_result)->size() == 1u);
+  if (!read_result.has_value() || !read_result->ok() ||
+      (*read_result)->size() != 1u) {
+    return {};
+  }
+  const auto* fields = std::get_if<opcua::EventFieldList>(&(**read_result)[0]);
+  EXPECT_NE(fields, nullptr);
+  return fields ? fields->event_fields : std::vector<opcua::Variant>{};
+}
+
+// A model notification admitted by a standard client's OfType BaseEventType
+// item answers one field per select clause, like any other event. It used to
+// cross in the private two-field layout, which the web client showed as a
+// blank event row (backlog 1233).
+TEST(ServerAdapterTest, ModelNotificationOnAStandardListIsProjected) {
+  const std::vector<opcua::Variant> fields = PublishModelNotification(
+      std::any{scada::SemanticChangeEvent{.node_id = scada::NodeId{3001u}}},
+      opcua::MonitoringFilter{
+          opcua::BuildEventFilter(std::vector<std::vector<std::string>>{
+              {"EventType"}, {"SourceNode"}, {"EventId"}, {"Message"}})});
+
+  ASSERT_EQ(fields.size(), 4u);
+  EXPECT_EQ(fields[0].get<opcua::NodeId>(),
+            opcua::NodeId{opcua::id::SemanticChangeEventType});
+  EXPECT_EQ(fields[1].get<opcua::NodeId>(), opcua::NodeId{opcua::id::Server});
+  EXPECT_FALSE(fields[2].get<opcua::ByteString>().empty());
+}
+
+// Our own peers (no select clauses at all, or the proxy's SCADA list with the
+// condition fields) still get the private layout they rebuild the model
+// notification from.
+TEST(ServerAdapterTest, ModelNotificationOnAScadaListKeepsThePrivateLayout) {
+  const std::any event{
+      scada::SemanticChangeEvent{.node_id = scada::NodeId{3001u}}};
+  const std::vector<opcua::Variant> without_filter =
+      PublishModelNotification(event, std::nullopt);
+  ASSERT_EQ(without_filter.size(), 2u);
+  EXPECT_EQ(without_filter[0].get<opcua::NodeId>(),
+            opcua::NodeId{opcua::id::SemanticChangeEventType});
+
+  const std::vector<opcua::Variant> with_condition_fields =
+      PublishModelNotification(event,
+                               opcua::MonitoringFilter{opcua::BuildEventFilter(
+                                   opcua::ScadaConditionEventFieldPaths())});
+  EXPECT_EQ(with_condition_fields, without_filter);
 }
 
 // An event notification with NO payload is the monitored item's initial status
