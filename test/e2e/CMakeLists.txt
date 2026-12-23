@@ -39,6 +39,10 @@ target_include_directories(scada_e2e_harness INTERFACE
   "${CMAKE_CURRENT_LIST_DIR}/../.."
 )
 
+# e2e_cluster.cpp uses base/check.h (scada::base::NotReached); declared here
+# rather than left to every consumer's base_unittest.
+target_link_libraries(scada_e2e_harness INTERFACE scada_base)
+
 # The fixture data lives here, so this is where its paths are known. Which tier
 # binaries a suite drives is the consumer's business and stays with the
 # consumer; where common's own fixtures are is not.
