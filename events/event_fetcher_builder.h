@@ -45,4 +45,7 @@ struct CoroutineEventFetcherBuilder {
   scada::HistoryService& history_service_;
   scada::MethodService& method_service_;
   scada::SessionService& session_service_;
+
+  // Optional: told when the Server refuses an acknowledgement.
+  EventAckFailedHandler ack_failed_handler_ = {};
 };

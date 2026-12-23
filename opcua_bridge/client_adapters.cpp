@@ -12,9 +12,12 @@
 
 #include <boost/signals2/connection.hpp>
 
+#include <algorithm>
+#include <any>
 #include <memory>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace scada::opcua_bridge {
@@ -221,28 +224,56 @@ ClientMonitoredItemSubscriptionAdapter::AddItems(
   for (size_t i = 0; i < requests.size() && i < results.size(); ++i) {
     const auto* filter =
         std::get_if<scada::EventFilter>(&requests[i].parameters.filter);
-    if (filter && filter->refresh_conditions && results[i].status.good())
+    if (filter && filter->refresh_conditions && results[i].status.good()) {
+      refreshed_items_[requests[i].client_handle] =
+          results[i].monitored_item_id;
       inner_->RequestConditionRefresh(results[i].monitored_item_id);
+    }
   }
   co_return ToScadaVector(results);
 }
 Awaitable<std::vector<scada::Status>>
 ClientMonitoredItemSubscriptionAdapter::RemoveItems(
     std::span<const scada::MonitoredItemId> item_ids) {
+  std::erase_if(refreshed_items_, [item_ids](const auto& item) {
+    return std::ranges::contains(item_ids, item.second);
+  });
   // MonitoredItemId is std::uint32_t on both sides.
   auto results = co_await inner_->RemoveItems(item_ids);
   co_return ToScadaVector(results);
 }
 scada::CoStatusOr<std::vector<scada::MonitoredItemNotification>>
 ClientMonitoredItemSubscriptionAdapter::ReadNext(std::size_t max_count) {
-  auto result = co_await inner_->ReadNext(max_count);
-  if (!result.ok())
-    co_return ToScada(result.status());
-  std::vector<scada::MonitoredItemNotification> notifications;
-  notifications.reserve(result->size());
-  for (const opcua::ItemNotification& notification : *result)
-    notifications.push_back(ToScada(notification, source_name_packing_));
-  co_return notifications;
+  for (;;) {
+    auto result = co_await inner_->ReadNext(max_count);
+    if (!result.ok())
+      co_return ToScada(result.status());
+    std::vector<scada::MonitoredItemNotification> notifications;
+    notifications.reserve(result->size());
+    for (const opcua::ItemNotification& notification : *result) {
+      scada::MonitoredItemNotification converted =
+          ToScada(notification, source_name_packing_);
+      if (!AnswerRefreshRequired(converted))
+        notifications.push_back(std::move(converted));
+    }
+    // Nothing left of a batch that was all RefreshRequired: wait for the next.
+    if (!notifications.empty() || result->empty())
+      co_return notifications;
+  }
+}
+bool ClientMonitoredItemSubscriptionAdapter::AnswerRefreshRequired(
+    const scada::MonitoredItemNotification& notification) {
+  const auto* event = std::get_if<scada::EventNotification>(&notification);
+  if (!event)
+    return false;
+  const auto* payload = std::any_cast<scada::Event>(&event->event);
+  if (!payload || payload->event_type_id != scada::id::RefreshRequiredEventType)
+    return false;
+  auto item = refreshed_items_.find(event->client_handle);
+  if (item == refreshed_items_.end())
+    return false;
+  inner_->RequestConditionRefresh(item->second);
+  return true;
 }
 void ClientMonitoredItemSubscriptionAdapter::Close(scada::Status status) {
   inner_->Close(ToOpcua(status));

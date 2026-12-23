@@ -1,6 +1,7 @@
 #include "events/condition_folder.h"
 
-scada::Event ConditionFolder::Fold(const scada::Event& notification) {
+scada::Event ConditionFolder::Fold(const scada::Event& notification,
+                                   AckScope ack_scope) {
   if (notification.condition_id.is_null())
     return notification;
 
@@ -15,7 +16,7 @@ scada::Event ConditionFolder::Fold(const scada::Event& notification) {
   }
 
   if (notification.acked) {
-    if (ack_scope_ == AckScope::kCondition)
+    if (ack_scope == AckScope::kCondition)
       entry.unacked.clear();
     else
       entry.unacked.erase(notification.event_id);

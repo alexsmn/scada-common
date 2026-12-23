@@ -14,14 +14,17 @@
 #include <optional>
 #include <set>
 #include <span>
+#include <utility>
+#include <vector>
 
 namespace scada {
 class MethodService;
 }  // namespace scada
 
-// Called when the Server refuses an acknowledgement, with the events the
-// refused call carried and the status it answered. Runs on the queue's
-// executor.
+// Called when the Server refused acknowledgements, once every call the queue
+// had to make is answered: once per distinct status, with every event refused
+// with it. So "acknowledge all" on a server that refuses each is one report,
+// not one per event. Runs on the queue's executor.
 using EventAckFailedHandler =
     std::function<void(std::span<const scada::EventId> event_ids,
                        const scada::Status& status)>;
@@ -37,8 +40,8 @@ struct ForeignAckTarget {
   scada::ByteString event_id;
 };
 
-// Resolves a local event id to its ForeignAckTarget; nullopt for an event the
-// fetcher no longer holds.
+// Resolves a local event id to its ForeignAckTarget; nullopt for an event of
+// our own server, which goes into the batch call on `Server`.
 using ForeignAckResolver =
     std::function<std::optional<ForeignAckTarget>(scada::EventId event_id)>;
 
@@ -84,9 +87,10 @@ class EventAckQueue : private EventAckQueueContext {
     acking_changed_handler_ = std::move(handler);
   }
 
-  // Switches the queue to a third-party server's acknowledgement: one Part 9
-  // Acknowledge call per event, on its Condition, instead of our server's batch
-  // call on `Server`. The fetcher sets it before the first Ack.
+  // Acknowledges the events `resolver` has a target for as a third-party
+  // server's: one Part 9 Acknowledge call per event, on its Condition, instead
+  // of our server's batch call on `Server`. The fetcher sets it before the
+  // first Ack.
   void SetForeignAcknowledge(ForeignAckResolver resolver,
                              ForeignAckedHandler acked_handler) {
     foreign_ack_resolver_ = std::move(resolver);
@@ -108,11 +112,17 @@ class EventAckQueue : private EventAckQueueContext {
   void AckPendingEvents();
   void PostAckPendingEvents();
   // Acknowledges one third-party server's event (see SetForeignAcknowledge).
-  void AckForeignEvent(scada::EventId event_id);
+  void AckForeignEvent(scada::EventId event_id, ForeignAckTarget target);
+  // Acknowledges our own server's events in one batch call on `Server`.
+  void AckOwnEvents(std::vector<scada::EventId> event_ids);
   // Releases the events of a refused call so they can be acknowledged again,
-  // and reports the refusal.
+  // and keeps the refusal for ReportRefusals.
   void OnAckFailed(std::span<const scada::EventId> event_ids,
                    const scada::Status& status);
+
+  // Reports the refusals collected so far, unless a call is unanswered or about
+  // to be made.
+  void ReportRefusals();
 
   // Compares IsAcking() with the value last reported and calls the handler
   // when they differ.
@@ -126,6 +136,12 @@ class EventAckQueue : private EventAckQueueContext {
   EventIdSet running_ack_event_ids_;
 
   bool ack_pending_ = false;
+
+  // The Acknowledge calls not answered yet.
+  int calls_in_flight_ = 0;
+
+  // The events refused since the last report, by the status that refused them.
+  std::vector<std::pair<scada::Status, std::vector<scada::EventId>>> refusals_;
 
   bool reported_acking_ = false;
   std::function<void()> acking_changed_handler_;

@@ -94,8 +94,15 @@ class EventFetcher : public NodeEventProvider, private EventFetcherContext {
   // A third-party server's Condition notifications carry a new EventId for
   // every state change (OPC UA Part 9 §5.5.2 ConditionType); the folder gives
   // them one row. This keeps the wire EventId bytes for its Acknowledge and,
-  // when the server refused ActiveState, supplies the alarm state.
+  // when the server refused ActiveState, supplies the alarm state. Any other
+  // event passes unchanged.
   scada::Event PrepareForeignCondition(scada::Event event);
+  // Whether `event` is a third-party server's Condition: any Condition of a
+  // third-party server, and on ours one whose ConditionId is in none of our
+  // namespaces, which a proxy forwards from a third-party server behind it.
+  // The web client draws the same line (acknowledgeAlarms,
+  // web/packages/ua-react/src/services/acknowledge-alarms.ts).
+  bool IsForeignCondition(const scada::Event& event) const;
   // Whether the live subscription asked for ActiveState/Id: always on our
   // server, and on a third-party server that accepted the alarm fields.
   bool KnowsActiveState() const {
@@ -103,6 +110,7 @@ class EventFetcher : public NodeEventProvider, private EventFetcherContext {
                scada::EventFilter::Fields::kStandardWithConditions &&
            subscribed_fields_ != scada::EventFilter::Fields::kStandard;
   }
+  // Null for an event our own server acknowledges.
   std::optional<ForeignAckTarget> ResolveForeignAckTarget(
       scada::EventId event_id) const;
   // Takes a third-party server's event out of the unacknowledged set once its

@@ -49,7 +49,12 @@ class ConditionFolder {
       : ack_scope_{ack_scope} {}
 
   // Folds `notification` in and returns the current event for its row.
-  scada::Event Fold(const scada::Event& notification);
+  scada::Event Fold(const scada::Event& notification) {
+    return Fold(notification, ack_scope_);
+  }
+  // The same with the scope its own server gives an acknowledgement: a proxy
+  // merges Conditions of our servers with a third-party server's.
+  scada::Event Fold(const scada::Event& notification, AckScope ack_scope);
 
   // The wire EventIds acknowledging the row `local_id` must acknowledge: every
   // notification of its Condition still unacknowledged. A plain event's own id.

@@ -125,6 +125,7 @@ std::shared_ptr<EventFetcher> CoroutineEventFetcherBuilder::Build() {
   return EventFetcherBuilder{
       .executor_ = std::move(executor_),
       .logger_ = std::move(logger_),
-      .data_services_ = internal::MakeDataServices(*this)}
+      .data_services_ = internal::MakeDataServices(*this),
+      .ack_failed_handler_ = std::move(ack_failed_handler_)}
       .Build();
 }

@@ -7,6 +7,7 @@
 #include "events/event_observer.h"
 #include "events/event_storage.h"
 #include "model/devices_node_ids.h"
+#include "model/namespaces.h"
 #include "scada/co_result.h"
 #include "scada/history_service.h"
 #include "scada/item_factory_subscription.h"
@@ -18,6 +19,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <any>
 #include <chrono>
 #include <memory>
@@ -304,15 +306,18 @@ scada::Event MakeConditionEvent(scada::EventId event_id,
 }  // namespace
 
 // Our server keeps its own request: OfType SystemEventType, and its SCADA
-// field list plus the Condition fields named (backlog 1117).
+// field list plus the Condition fields named (backlog 1117). ConditionType and
+// the refresh are for the alarms of a third-party server behind our proxy.
 TEST(EventFetcherTest, OurServerSubscriptionAsksForConditionFields) {
   TestContext context;
   TestEventObserver observer;
   context.StartFetcher(observer);
 
   const scada::EventFilter& filter = SubscribedFilter(context, 0);
-  EXPECT_EQ(filter.of_type, std::vector<scada::NodeId>{
-                                scada::NodeId{scada::id::SystemEventType}});
+  EXPECT_EQ(filter.of_type, (std::vector<scada::NodeId>{
+                                scada::NodeId{scada::id::SystemEventType},
+                                scada::NodeId{scada::id::ConditionType}}));
+  EXPECT_TRUE(filter.refresh_conditions);
   EXPECT_EQ(filter.fields, scada::EventFilter::Fields::kScadaWithConditions);
 }
 
@@ -328,16 +333,6 @@ TEST(EventFetcherTest, ForeignServerSubscriptionAsksForStandardFields) {
   EXPECT_EQ(filter.fields, scada::EventFilter::Fields::kStandardWithAlarms);
   // Conditions already standing arrive only through a ConditionRefresh2.
   EXPECT_TRUE(filter.refresh_conditions);
-}
-
-// Our own server answers the initial state with a history read; its event item
-// asks for no refresh.
-TEST(EventFetcherTest, OwnServerSubscriptionAsksForNoRefresh) {
-  TestContext context;
-  TestEventObserver observer;
-  context.StartFetcher(observer, /*foreign_server=*/false);
-
-  EXPECT_FALSE(SubscribedFilter(context, 0).refresh_conditions);
 }
 
 // open62541 without A&C refuses the alarm fields and then the Condition fields
@@ -433,6 +428,65 @@ TEST(EventFetcherTest, ForeignConditionIsAcknowledgedOnTheCondition) {
   EXPECT_TRUE(call.arguments[1].get_if<scada::LocalizedText>());
   EXPECT_TRUE(context.event_storage.events().empty());
   EXPECT_FALSE(context.fetcher->IsAcking());
+}
+
+// Our proxy merges our alarms with those of a third-party server behind it.
+// Each is acknowledged where it belongs: the third-party Condition on itself,
+// ours in the batch call on Server.
+TEST(EventFetcherTest, AForeignConditionBehindOurServerIsAcknowledgedOnItself) {
+  TestContext context;
+  TestEventObserver observer;
+  context.StartFetcher(observer, /*foreign_server=*/false);
+  const scada::NodeId foreign{scada::String{"HighTemperature"},
+                              scada::NamespaceIndexes::END};
+  const scada::NodeId own{1, scada::NamespaceIndexes::TIT};
+
+  scada::Event own_alarm = MakeEvent(2001, own);
+  own_alarm.condition_id = own;
+  own_alarm.active = true;
+  context.system_events_item().NotifyEvent(std::any{own_alarm});
+  context.system_events_item().NotifyEvent(
+      std::any{MakeConditionEvent(1001, foreign, false)});
+  context.system_events_item().NotifyEvent(
+      std::any{MakeConditionEvent(1002, foreign, false)});
+  Drain(context.executor);
+  ASSERT_EQ(context.event_storage.events().size(), 2u);
+
+  context.fetcher->AcknowledgeAllEvents();
+  Drain(context.executor);
+
+  ASSERT_EQ(context.method_service.calls.size(), 2u);
+  const auto on = [&](const scada::NodeId& node_id) {
+    return std::ranges::find(context.method_service.calls, node_id,
+                             &FakeMethodService::Call_::node_id);
+  };
+  const auto foreign_call = on(foreign);
+  ASSERT_NE(foreign_call, context.method_service.calls.end());
+  EXPECT_EQ(foreign_call->arguments[0],
+            scada::Variant{scada::ByteString(16, static_cast<char>(1002))});
+  const auto own_call = on(scada::NodeId{scada::id::Server});
+  ASSERT_NE(own_call, context.method_service.calls.end());
+  EXPECT_EQ(own_call->arguments[0],
+            scada::Variant{std::vector<scada::EventId>{2001}});
+}
+
+// A third-party Condition's acknowledged notification settles the ones before
+// it, behind our server as on its own.
+TEST(EventFetcherTest, AForeignConditionBehindOurServerIsSettledByItsAck) {
+  TestContext context;
+  TestEventObserver observer;
+  context.StartFetcher(observer, /*foreign_server=*/false);
+  const scada::NodeId foreign{scada::String{"HighTemperature"},
+                              scada::NamespaceIndexes::END};
+
+  context.system_events_item().NotifyEvent(
+      std::any{MakeConditionEvent(1001, foreign, false)});
+  Drain(context.executor);
+  ASSERT_EQ(context.event_storage.events().size(), 1u);
+  context.system_events_item().NotifyEvent(
+      std::any{MakeConditionEvent(1002, foreign, true)});
+  Drain(context.executor);
+  EXPECT_TRUE(context.event_storage.events().empty());
 }
 
 namespace {

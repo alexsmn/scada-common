@@ -19,6 +19,8 @@
 #include "opcua/client/client_session.h"
 #include "scada/co_result.h"
 
+#include <cstdint>
+#include <map>
 #include <memory>
 #include <span>
 #include <vector>
@@ -177,7 +179,16 @@ class ClientMonitoredItemSubscriptionAdapter
   void Close(scada::Status status) override;
 
  private:
+  // Takes a RefreshRequiredEvent of an item that asked for a refresh: requests
+  // it again and returns true, for the event is not one to deliver (OPC UA
+  // Part 9 §5.11.4 RefreshRequiredEventType,
+  // https://reference.opcfoundation.org/Core/Part9/v105/docs/5.11.4).
+  bool AnswerRefreshRequired(
+      const scada::MonitoredItemNotification& notification);
+
   std::unique_ptr<opcua::MonitoredItemSubscription> inner_;
+  // The items whose filter asks for a ConditionRefresh, by client handle.
+  std::map<std::uint32_t, scada::MonitoredItemId> refreshed_items_;
   const scada::ServiceContext context_;
   Tracer& tracer_;
   const SourceNamePacking source_name_packing_;

@@ -169,6 +169,85 @@ TEST_F(EventAckQueueTest, RefusedAckIsReportedAndCanBeRetried) {
   DrainExecutor();
 }
 
+// Acknowledge all on a third-party server that refuses each event, as an
+// S7-1500 may: one Call per Condition, but one report to the operator, with
+// every event in it.
+TEST_F(EventAckQueueTest, RefusalsOfOneStatusAreReportedOnce) {
+  std::vector<std::pair<std::vector<scada::EventId>, scada::StatusCode>>
+      reports;
+  auto queue = MakeQueue([&](std::span<const scada::EventId> event_ids,
+                             const scada::Status& status) {
+    reports.push_back({{event_ids.begin(), event_ids.end()}, status.code()});
+  });
+  queue.SetForeignAcknowledge(
+      [](scada::EventId event_id) {
+        return ForeignAckTarget{
+            .condition_id =
+                scada::NodeId{static_cast<scada::NumericId>(event_id), 5}};
+      },
+      [](scada::EventId) {});
+
+  const scada::NodeId other{12, 5};
+  EXPECT_CALL(method_service_, Call(Ne(other), _, _, _))
+      .Times(11)
+      .WillRepeatedly([](auto, auto, auto, auto) {
+        return scada::MakeMethodCallResult(scada::StatusCode::Bad_NotSupported);
+      });
+  EXPECT_CALL(method_service_, Call(other, _, _, _))
+      .WillOnce([](auto, auto, auto, auto) {
+        return scada::MakeMethodCallResult(
+            scada::StatusCode::Bad_UserAccessDenied);
+      });
+
+  for (scada::EventId event_id = 1; event_id <= 12; ++event_id)
+    queue.Ack(event_id);
+  DrainExecutor();
+
+  EXPECT_FALSE(queue.IsAcking());
+  EXPECT_THAT(
+      reports,
+      UnorderedElementsAre(
+          Pair(UnorderedElementsAre(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11),
+               scada::StatusCode::Bad_NotSupported),
+          Pair(ElementsAre(12), scada::StatusCode::Bad_UserAccessDenied)));
+}
+
+// Behind a proxy an event of our own server and a third-party server's are
+// acknowledged together. Ours is accepted but its acknowledged notification is
+// still to come; the other's refusal does not wait for it.
+TEST_F(EventAckQueueTest, ARefusalDoesNotWaitForAnotherEventsNotification) {
+  std::vector<std::vector<scada::EventId>> reports;
+  auto queue = MakeQueue(
+      [&](std::span<const scada::EventId> event_ids, const scada::Status&) {
+        reports.push_back({event_ids.begin(), event_ids.end()});
+      });
+  const scada::NodeId condition{7, 5};
+  queue.SetForeignAcknowledge(
+      [&](scada::EventId event_id) {
+        return event_id == 7
+                   ? std::optional{ForeignAckTarget{.condition_id = condition}}
+                   : std::nullopt;
+      },
+      [](scada::EventId) {});
+
+  EXPECT_CALL(method_service_,
+              Call(scada::NodeId{scada::id::Server}, _,
+                   ArgumentsContainEventIds(std::vector<scada::EventId>{6}), _))
+      .WillOnce(
+          [](auto, auto, auto, auto) { return scada::MakeMethodCallResult(); });
+  EXPECT_CALL(method_service_, Call(condition, _, _, _))
+      .WillOnce([](auto, auto, auto, auto) {
+        return scada::MakeMethodCallResult(scada::StatusCode::Bad_NotSupported);
+      });
+
+  queue.Ack(6);
+  queue.Ack(7);
+  DrainExecutor();
+
+  EXPECT_TRUE(queue.IsAcking());
+  EXPECT_THAT(reports, ElementsAre(ElementsAre(7)));
+}
+
 // The Qt client's journal shows "[Loading]" while it acknowledges, and since
 // task 155 nothing polls IsAcking() for it: a transition the queue does not
 // report stays on screen until the next one.

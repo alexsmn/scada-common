@@ -6,13 +6,29 @@
 #include "scada/method_service.h"
 #include "scada/standard_node_ids.h"
 
+#include <algorithm>
+#include <optional>
 #include <tuple>
+#include <utility>
 
 EventAckQueue::EventAckQueue(EventAckQueueContext&& context)
     : EventAckQueueContext{std::move(context)} {}
 
 EventAckQueue::~EventAckQueue() {
   cancelation_.Cancel();
+}
+
+void EventAckQueue::ReportRefusals() {
+  // Not IsAcking(): an event of our server stays running until its acknowledged
+  // notification arrives, and one that never does must not hide a refusal.
+  if (calls_in_flight_ != 0 || ack_pending_)
+    return;
+  // Taken first: the handler may acknowledge again.
+  const auto refusals = std::exchange(refusals_, {});
+  for (const auto& [status, event_ids] : refusals) {
+    if (ack_failed_handler_)
+      ack_failed_handler_(event_ids, status);
+  }
 }
 
 void EventAckQueue::NotifyIfAckingChanged() {
@@ -59,45 +75,59 @@ void EventAckQueue::AckPendingEvents() {
     running_ack_event_ids_.insert(ack_id);
   }
 
-  if (!event_ids.empty() && foreign_ack_resolver_) {
-    for (scada::EventId event_id : event_ids) {
-      AckForeignEvent(event_id);
-    }
-  } else if (!event_ids.empty()) {
-    LOG_INFO(*logger_) << std::format("Acknowledge events {}",
-                                      scada::base::AsList(event_ids));
-    CoSpawn(executor_, cancelation_,
-            [this, cancelation = cancelation_.ref(),
-             event_ids = std::move(event_ids),
-             context = service_context_]() mutable -> Awaitable<void> {
-              // A success needs nothing here: the acknowledged events come back
-              // through OnAcked. A refusal does not, so it has to be reported
-              // from the call's own result or the operator never learns of it
-              // (backlog 848).
-              // The server knows its own ids, not the tagged ones.
-              std::vector<scada::EventId> wire_ids = event_ids;
-              for (scada::EventId& id : wire_ids)
-                id ^= event_id_tag_;
-              auto result = co_await method_service_.Call(
-                  scada::id::Server,
-                  scada::id::AcknowledgeableConditionType_Acknowledge,
-                  {wire_ids, scada::Now()}, std::move(context));
-              // The session can go, and this queue with it, before the answer.
-              if (cancelation.canceled())
-                co_return;
-              if (!result.ok()) {
-                OnAckFailed(event_ids, result.status());
-              }
-            });
+  std::vector<scada::EventId> own_event_ids;
+  for (scada::EventId event_id : event_ids) {
+    std::optional<ForeignAckTarget> target;
+    if (foreign_ack_resolver_)
+      target = foreign_ack_resolver_(event_id);
+    if (target)
+      AckForeignEvent(event_id, std::move(*target));
+    else
+      own_event_ids.push_back(event_id);
   }
+  if (!own_event_ids.empty())
+    AckOwnEvents(std::move(own_event_ids));
 
   PostAckPendingEvents();
+  // The events taken may all have been plain ones, which make no call.
+  ReportRefusals();
 }
 
-void EventAckQueue::AckForeignEvent(scada::EventId event_id) {
-  std::optional<ForeignAckTarget> target = foreign_ack_resolver_(event_id);
-  if (!target || target->condition_id.is_null()) {
-    // A plain event, or one the fetcher has already dropped: nothing to call.
+void EventAckQueue::AckOwnEvents(std::vector<scada::EventId> event_ids) {
+  LOG_INFO(*logger_) << std::format("Acknowledge events {}",
+                                    scada::base::AsList(event_ids));
+  ++calls_in_flight_;
+  CoSpawn(executor_, cancelation_,
+          [this, cancelation = cancelation_.ref(),
+           event_ids = std::move(event_ids),
+           context = service_context_]() mutable -> Awaitable<void> {
+            // A success needs nothing here: the acknowledged events come back
+            // through OnAcked. A refusal does not, so it has to be reported
+            // from the call's own result or the operator never learns of it
+            // (backlog 848).
+            // The server knows its own ids, not the tagged ones.
+            std::vector<scada::EventId> wire_ids = event_ids;
+            for (scada::EventId& id : wire_ids)
+              id ^= event_id_tag_;
+            auto result = co_await method_service_.Call(
+                scada::id::Server,
+                scada::id::AcknowledgeableConditionType_Acknowledge,
+                {wire_ids, scada::Now()}, std::move(context));
+            // The session can go, and this queue with it, before the answer.
+            if (cancelation.canceled())
+              co_return;
+            --calls_in_flight_;
+            if (!result.ok()) {
+              OnAckFailed(event_ids, result.status());
+            }
+            ReportRefusals();
+          });
+}
+
+void EventAckQueue::AckForeignEvent(scada::EventId event_id,
+                                    ForeignAckTarget target) {
+  if (target.condition_id.is_null()) {
+    // A plain event: nothing to call.
     // Dispatched, so the handler never runs inside the operator's Ack.
     Dispatch(executor_, cancelation_, [this, event_id] {
       if (foreign_acked_handler_)
@@ -110,11 +140,12 @@ void EventAckQueue::AckForeignEvent(scada::EventId event_id) {
   }
 
   LOG_INFO(*logger_) << std::format("Acknowledge condition {} for event {}",
-                                    target->condition_id.ToString(), event_id);
+                                    target.condition_id.ToString(), event_id);
+  ++calls_in_flight_;
   CoSpawn(
       executor_, cancelation_,
       [this, cancelation = cancelation_.ref(), event_id,
-       target = std::move(*target),
+       target = std::move(target),
        context = service_context_]() mutable -> Awaitable<void> {
         // Called on the Condition, never on `Server` and never on the
         // AcknowledgeableConditionType node, with the EventId exactly as
@@ -130,14 +161,16 @@ void EventAckQueue::AckForeignEvent(scada::EventId event_id) {
             std::move(context));
         if (cancelation.canceled())
           co_return;
+        --calls_in_flight_;
         if (!result.ok()) {
           const scada::EventId ids[] = {event_id};
           OnAckFailed(ids, result.status());
-          co_return;
+        } else {
+          if (foreign_acked_handler_)
+            foreign_acked_handler_(event_id);
+          OnAcked(event_id);
         }
-        if (foreign_acked_handler_)
-          foreign_acked_handler_(event_id);
-        OnAcked(event_id);
+        ReportRefusals();
       });
 }
 
@@ -156,9 +189,13 @@ void EventAckQueue::OnAckFailed(std::span<const scada::EventId> event_ids,
     running_ack_event_ids_.erase(event_id);
   }
 
-  if (ack_failed_handler_) {
-    ack_failed_handler_(event_ids, status);
-  }
+  auto refusal = std::ranges::find(
+      refusals_, status,
+      &std::pair<scada::Status, std::vector<scada::EventId>>::first);
+  if (refusal == refusals_.end())
+    refusal = refusals_.insert(refusal, {status, {}});
+  refusal->second.insert(refusal->second.end(), event_ids.begin(),
+                         event_ids.end());
 
   PostAckPendingEvents();
   NotifyIfAckingChanged();

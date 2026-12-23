@@ -8,6 +8,7 @@
 #include "events/event_observer.h"
 #include "events/event_storage.h"
 #include "model/devices_node_ids.h"
+#include "model/namespaces.h"
 #include "scada/event_filter.h"
 #include "scada/event_id_codec.h"
 #include "scada/history_service.h"
@@ -67,13 +68,11 @@ EventFetcher::EventFetcher(EventFetcherContext&& context)
   event_ack_queue_.SetAckingChangedHandler(
       [this] { event_storage_.NotifyAckingChanged(); });
 
-  if (foreign_server_) {
-    event_ack_queue_.SetForeignAcknowledge(
-        [this](scada::EventId event_id) {
-          return ResolveForeignAckTarget(event_id);
-        },
-        [this](scada::EventId event_id) { OnForeignAcked(event_id); });
-  }
+  event_ack_queue_.SetForeignAcknowledge(
+      [this](scada::EventId event_id) {
+        return ResolveForeignAckTarget(event_id);
+      },
+      [this](scada::EventId event_id) { OnForeignAcked(event_id); });
 
   // Our server is asked for its SCADA field list plus its Condition fields by
   // name (backlog 1117); a server built before them projects those as null,
@@ -92,14 +91,22 @@ void EventFetcher::Subscribe(scada::EventFilter::Fields fields) {
   // third-party server's alarms are ConditionType subtypes, which an OfType
   // SystemEventType where clause would hide, so it is asked for every event,
   // and for the Conditions that already stand (ForeignServerEventFilter).
+  // A proxy of ours forwards the alarms of a third-party server behind it as
+  // that server raised them, so ours is asked for ConditionType as well, and
+  // for the refresh the proxy answers from the Conditions it retains
+  // (docs/product/web-any-server.md, section 4). A tier without such a server
+  // refuses the refresh, which changes nothing: its own initial state is the
+  // history read (Update).
   monitored_item_ = monitored_item_adapter_.CreateMonitoredItem(
       scada::ReadValueId{scada::id::Server, scada::AttributeId::EventNotifier},
       scada::MonitoringParameters{
           .filter =
               foreign_server_
                   ? scada::ForeignServerEventFilter(fields)
-                  : scada::EventFilter{.of_type = {scada::id::SystemEventType},
-                                       .fields = fields}});
+                  : scada::EventFilter{.of_type = {scada::id::SystemEventType,
+                                                   scada::id::ConditionType},
+                                       .fields = fields,
+                                       .refresh_conditions = true}});
   scada::base::Check(monitored_item_);
 
   monitored_item_->Subscribe(static_cast<scada::EventHandler>(
@@ -150,16 +157,20 @@ void EventFetcher::OnEventNotification(scada::Status status, std::any event) {
     if (scada::IsConditionRefreshBracket(*system_event))
       return;
     // The wire id goes into foreign_event_id before the tag is applied.
-    scada::Event local = foreign_server_
-                             ? PrepareForeignCondition(std::move(*system_event))
-                             : std::move(*system_event);
+    scada::Event local = PrepareForeignCondition(std::move(*system_event));
     local.event_id ^= event_id_tag_;
     OnSystemEvents({&local, 1});
   }
 }
 
+bool EventFetcher::IsForeignCondition(const scada::Event& event) const {
+  return !event.condition_id.is_null() &&
+         (foreign_server_ ||
+          event.condition_id.namespace_index() >= scada::NamespaceIndexes::END);
+}
+
 scada::Event EventFetcher::PrepareForeignCondition(scada::Event event) {
-  if (event.condition_id.is_null())
+  if (!IsForeignCondition(event))
     return event;
 
   // The Acknowledge needs the EventId as it came off the wire. An id in our
@@ -186,8 +197,11 @@ std::optional<ForeignAckTarget> EventFetcher::ResolveForeignAckTarget(
     scada::EventId event_id) const {
   const auto& events = event_storage_.events();
   auto i = events.find(event_id);
-  if (i == events.end())
-    return std::nullopt;
+  // An event a third-party server's list no longer holds has nothing to call,
+  // as a plain one; on our server the ids are its notifications', which the
+  // list does not key its rows by.
+  if (i == events.end() || !IsForeignCondition(i->second))
+    return foreign_server_ ? std::optional{ForeignAckTarget{}} : std::nullopt;
   return ForeignAckTarget{.condition_id = i->second.condition_id,
                           .event_id = i->second.foreign_event_id};
 }
@@ -276,7 +290,10 @@ void EventFetcher::OnSystemEvents(std::span<const scada::Event> events) {
     if (event.acked) {
       event_ack_queue_.OnAcked(event.event_id);
     }
-    current_events.push_back(condition_folder_.Fold(event));
+    current_events.push_back(condition_folder_.Fold(
+        event, IsForeignCondition(event)
+                   ? ConditionFolder::AckScope::kCondition
+                   : ConditionFolder::AckScope::kNotification));
   }
   StoreCurrentEvents(current_events);
 }
@@ -318,7 +335,9 @@ void EventFetcher::AcknowledgeEvent(scada::EventId ack_id) {
   // notifications, so a Condition's row acknowledges every one of its
   // notifications still unacknowledged — a return to normal does not
   // acknowledge the activation that came before it.
-  if (foreign_server_) {
+  const auto& events = event_storage_.events();
+  auto i = events.find(ack_id);
+  if (foreign_server_ || (i != events.end() && IsForeignCondition(i->second))) {
     event_ack_queue_.Ack(ack_id);
     return;
   }
