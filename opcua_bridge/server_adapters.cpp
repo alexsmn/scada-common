@@ -71,6 +71,51 @@ opcua::Event ModelNotificationAsEvent(const std::any& event) {
   return result;
 }
 
+// The value of a DeviceFrameEventType property (common/model/nodesets/
+// devices.xml) that `field_path` selects, or null when it names none of them.
+opcua::Variant DeviceFrameField(const scada::DeviceFrame& frame,
+                                const std::vector<std::string>& field_path) {
+  if (field_path.size() != 1) {
+    return {};
+  }
+  const std::string& name = field_path[0];
+  if (name == "Direction") {
+    return ToOpcua(scada::Variant{frame.direction});
+  } else if (name == "RawData") {
+    return ToOpcua(scada::Variant{frame.raw_data});
+  } else if (name == "Format") {
+    return ToOpcua(scada::Variant{frame.format});
+  } else if (name == "TypeId") {
+    return ToOpcua(scada::Variant{frame.type_id});
+  } else if (name == "Cause") {
+    return ToOpcua(scada::Variant{frame.cause});
+  } else if (name == "ObjectAddress") {
+    return ToOpcua(scada::Variant{frame.object_address});
+  } else if (name == "SendSequence") {
+    return ToOpcua(scada::Variant{frame.send_sequence});
+  } else if (name == "ReceiveSequence") {
+    return ToOpcua(scada::Variant{frame.receive_sequence});
+  }
+  return {};
+}
+
+// A device frame projected onto a standard select list: each clause gets the
+// base event's field, or the frame's own property where the clause names one.
+std::vector<opcua::Variant> ProjectDeviceFrameEvent(
+    const std::vector<std::vector<std::string>>& field_paths,
+    const scada::DeviceFrameEvent& event,
+    opcua::Event base) {
+  std::vector<opcua::Variant> fields =
+      opcua::ProjectEventFields(field_paths, std::any{std::move(base)});
+  for (std::size_t i = 0; i < field_paths.size() && i < fields.size(); ++i) {
+    if (opcua::Variant value = DeviceFrameField(event.frame, field_paths[i]);
+        !value.is_null()) {
+      fields[i] = std::move(value);
+    }
+  }
+  return fields;
+}
+
 }  // namespace
 
 // Starts a SERVER span continuing the caller's trace from the request-header
@@ -512,6 +557,16 @@ opcua::ItemNotification MonitoredItemSubscriptionAdapter::ToItemNotification(
             event_fields = opcua::ProjectEventFields(
                 field_paths,
                 std::any{ToOpcua(*scada_event, source_name_packing_)});
+          } else if (const auto* frame_event =
+                         std::any_cast<scada::DeviceFrameEvent>(&x.event);
+                     frame_event && !IsScadaEventFieldList(field_paths)) {
+            // A device frame on a standard select list (the web client's
+            // device watch): its base event, plus DeviceFrameEventType's own
+            // properties where a clause names them. The private layout below
+            // is for our peers, which rebuild the frame from it.
+            event_fields = ProjectDeviceFrameEvent(
+                field_paths, *frame_event,
+                ToOpcua(frame_event->base, source_name_packing_));
           } else if (x.event.has_value() &&
                      !IsScadaEventFieldList(field_paths)) {
             // A model notification on a standard select list (the web

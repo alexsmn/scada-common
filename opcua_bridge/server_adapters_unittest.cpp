@@ -3,6 +3,7 @@
 #include "opcua/events/event_filter.h"
 #include "scada/co_result.h"
 #include "scada/event.h"
+#include "scada/event_util.h"
 #include "scada/history_service.h"
 #include "scada/locale_negotiation.h"
 
@@ -249,6 +250,56 @@ TEST(ServerAdapterTest, ModelNotificationOnAScadaListKeepsThePrivateLayout) {
                                opcua::MonitoringFilter{opcua::BuildEventFilter(
                                    opcua::ScadaConditionEventFieldPaths())});
   EXPECT_EQ(with_condition_fields, without_filter);
+}
+
+// A device frame with its decoded fields, as the device logger reports one.
+scada::DeviceFrameEvent MakeDeviceFrame() {
+  scada::DeviceFrameEvent event;
+  event.base.event_id = 91;
+  event.base.event_type_id = scada::NodeId{15133u, 1};
+  event.base.source_node_id = scada::NodeId{3001u};
+  event.base.message = scada::LocalizedText{u"I frame"};
+  event.frame.direction = scada::DeviceFrame::kInbound;
+  event.frame.format = "I";
+  event.frame.type_id = 13;
+  event.frame.object_address = 4002;
+  return event;
+}
+
+// The web client's device watch asks for the base fields plus
+// DeviceFrameEventType's own properties by name. After backlog 1233 a frame on
+// such a list is projected, not labelled a model notification (which the web
+// drops): the base fields come from the frame's event, the frame's from its
+// decoded content.
+TEST(ServerAdapterTest, DeviceFrameOnAStandardListIsProjectedWithItsFields) {
+  const std::vector<opcua::Variant> fields = PublishModelNotification(
+      std::any{MakeDeviceFrame()},
+      opcua::MonitoringFilter{opcua::BuildEventFilter(
+          std::vector<std::vector<std::string>>{{"Message"},
+                                                {"Direction"},
+                                                {"Format"},
+                                                {"TypeId"},
+                                                {"ObjectAddress"},
+                                                {"EventId"}})});
+
+  ASSERT_EQ(fields.size(), 6u);
+  EXPECT_EQ(fields[0].get<opcua::LocalizedText>(),
+            opcua::LocalizedText{u"I frame"});
+  EXPECT_EQ(fields[1].get<opcua::Int32>(), scada::DeviceFrame::kInbound);
+  EXPECT_EQ(fields[2].get<opcua::String>(), "I");
+  EXPECT_EQ(fields[3].get<opcua::Int32>(), 13);
+  EXPECT_EQ(fields[4].get<opcua::Int32>(), 4002);
+  EXPECT_EQ(fields[5].get<opcua::ByteString>(),
+            opcua::EncodeEventIdByteString(91));
+}
+
+// A SCADA peer (no select clauses) still gets the frame's private layout, which
+// AssembleEvent rebuilds into the frame.
+TEST(ServerAdapterTest, DeviceFrameOnAScadaListKeepsThePrivateLayout) {
+  const scada::DeviceFrameEvent frame = MakeDeviceFrame();
+  const std::vector<opcua::Variant> fields =
+      PublishModelNotification(std::any{frame}, std::nullopt);
+  EXPECT_EQ(fields.size(), scada::DisassembleEvent(std::any{frame}).size());
 }
 
 // An event notification with NO payload is the monitored item's initial status
