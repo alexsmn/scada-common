@@ -1,5 +1,6 @@
 #include "events/event_ack_queue.h"
 
+#include "base/async_completion.h"
 #include "base/boost_log.h"
 #include "base/test/awaitable_test.h"
 #include "scada/co_result.h"
@@ -8,6 +9,8 @@
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
+
+#include <memory>
 
 using namespace testing;
 
@@ -32,6 +35,12 @@ class EventAckQueueTest : public Test {
 scada::CoStatus MakeStatusAwaitable(
     scada::Status status = scada::StatusCode::Good) {
   co_return std::move(status);
+}
+
+scada::CoStatusOr<scada::CallResult> RefuseWhenComplete(
+    scada::base::AsyncCompletion answer) {
+  co_await answer.Wait();
+  co_return scada::StatusCode::Bad;
 }
 
 MATCHER_P(ArgumentsContainEventIds, event_ids, "") {
@@ -221,6 +230,29 @@ TEST_F(EventAckQueueTest, ResetReportsAckingFinished) {
   queue.Reset();
 
   EXPECT_THAT(reported, ElementsAre(true, false));
+}
+
+// Signing out destroys the queue while the server may still be answering
+// (backlog 727).
+TEST_F(EventAckQueueTest, AnAnswerAfterTheQueueIsGoneReportsNothing) {
+  int failures = 0;
+  auto queue = std::unique_ptr<EventAckQueue>{new EventAckQueue(
+      MakeQueue([&failures](const auto&...) { ++failures; }))};
+  queue->OnChannelOpened(
+      scada::ServiceContext{}.with_user_id(scada::NodeId{scada::id::Server}));
+
+  scada::base::AsyncCompletion answer{executor_};
+  EXPECT_CALL(method_service_, Call(_, _, _, _))
+      .WillOnce([answer](auto, auto, auto, auto) {
+        return RefuseWhenComplete(answer);
+      });
+  queue->Ack(7);
+  DrainExecutor();
+
+  queue.reset();
+  answer.Complete();
+  DrainExecutor();
+  EXPECT_EQ(failures, 0);
 }
 
 // A tagged queue (one server among several in one alarm list) holds the

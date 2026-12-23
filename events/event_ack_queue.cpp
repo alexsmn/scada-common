@@ -67,7 +67,8 @@ void EventAckQueue::AckPendingEvents() {
     LOG_INFO(*logger_) << std::format("Acknowledge events {}",
                                       scada::base::AsList(event_ids));
     CoSpawn(executor_, cancelation_,
-            [this, event_ids = std::move(event_ids),
+            [this, cancelation = cancelation_.ref(),
+             event_ids = std::move(event_ids),
              context = service_context_]() mutable -> Awaitable<void> {
               // A success needs nothing here: the acknowledged events come back
               // through OnAcked. A refusal does not, so it has to be reported
@@ -81,6 +82,9 @@ void EventAckQueue::AckPendingEvents() {
                   scada::id::Server,
                   scada::id::AcknowledgeableConditionType_Acknowledge,
                   {wire_ids, scada::Now()}, std::move(context));
+              // The session can go, and this queue with it, before the answer.
+              if (cancelation.canceled())
+                co_return;
               if (!result.ok()) {
                 OnAckFailed(event_ids, result.status());
               }
@@ -109,7 +113,8 @@ void EventAckQueue::AckForeignEvent(scada::EventId event_id) {
                                     target->condition_id.ToString(), event_id);
   CoSpawn(
       executor_, cancelation_,
-      [this, event_id, target = std::move(*target),
+      [this, cancelation = cancelation_.ref(), event_id,
+       target = std::move(*target),
        context = service_context_]() mutable -> Awaitable<void> {
         // Called on the Condition, never on `Server` and never on the
         // AcknowledgeableConditionType node, with the EventId exactly as
@@ -123,6 +128,8 @@ void EventAckQueue::AckForeignEvent(scada::EventId event_id) {
             {scada::Variant{std::move(target.event_id)},
              scada::Variant{scada::LocalizedText{}}},
             std::move(context));
+        if (cancelation.canceled())
+          co_return;
         if (!result.ok()) {
           const scada::EventId ids[] = {event_id};
           OnAckFailed(ids, result.status());
