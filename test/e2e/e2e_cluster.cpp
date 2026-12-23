@@ -56,6 +56,9 @@ constexpr std::string_view kFileSystemRootNodeId = "ns=7;i=304";
 // a namespace claim. See ServerCluster::AggregationServers.
 constexpr std::string_view kHistoricalDbNamespaceUri =
     "http://telecontrol.ru/opcua/history/HistoricalDatabaseType";
+// Scheduled reports, whose results and Start method only the historian serves.
+constexpr std::string_view kReportNamespaceUri =
+    "http://telecontrol.ru/opcua/history/ReportType";
 constexpr std::string_view kSystemHistoricalDbNodeIds[] = {
     "ns=7;i=233",
     "ns=7;s=233!Depth",
@@ -367,12 +370,13 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
   //     known so it can pull-collect from one) --------------------------------
   // Owns the history store. In the history test it pull-collects the historized
   // TIT.4 from the edge that serves it (historyCollection.sources — the ADR
-  // 0002 subscription model) and files the samples under its own
-  // HasHistoricalDatabase config. It self-registers with the proxy via OPC UA
-  // RegisterServer2 advertising the "HD" capability, and the proxy's
-  // history-link module routes ALL client HistoryRead/HistoryUpdate to it. It
-  // is ALSO a static aggregation downstream, but only for the address space it
-  // owns — see AggregationServers; the two bindings are independent. Mirrors
+  // 0002 subscription model) and files the samples under the
+  // HasHistoricalDatabase references it reads from the config tier. It
+  // self-registers with the proxy via OPC UA RegisterServer2 advertising the
+  // "HD" capability, and the proxy's history-link module routes ALL client
+  // HistoryRead/HistoryUpdate to it. It is ALSO a static aggregation
+  // downstream, but only for the address space it owns — see
+  // AggregationServers; the two bindings are independent. Mirrors
   // gcp/free-tier/multitier/configs/historian.json.
   ServerTier& historian =
       Reserve(ClusterTier::kHistorian, executables_.historian, ports);
@@ -421,13 +425,10 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
   for (const EdgeSpec& edge : edges)
     event_source_urls.push_back(Tier(edge.tier)->OpcUaUrl());
 
-  std::string historian_sql{kSvcUserSql};
-  if (options.historize_simulated_item)
-    historian_sql += std::string{kHistorizeSimulatedItemSql};
   historian.Launch(ServerTier::Options{
       .configure =
-          [collect_source_url, event_source_urls, historian_url, endpoint,
-           enforce_permissions, single_owner_items,
+          [collect_source_url, event_source_urls, config_url, historian_url,
+           endpoint, enforce_permissions, single_owner_items,
            proxy_opcua_url = options.proxy_opcua_url,
            historize =
                options.historize_simulated_item](boost::json::object& json) {
@@ -435,7 +436,14 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
                                /*hide_unowned=*/true);
             EraseDrivers(json);
             json.erase("filesystem");
-            ProvisionSvcPassword(json);
+            // Reads its configuration from the config tier, as on every
+            // deployment: an archive, an item's archive assignment or a
+            // report made through the proxy lands there, and a copy of its own
+            // would never hear of it.
+            json["configuration"] =
+                boost::json::object{{"endpoint", config_url},
+                                    {"user", std::string{kSvcUser}},
+                                    {"password", std::string{kSvcPassword}}};
             ConfigureEventIdNode(json, EventIdNode(ClusterTier::kHistorian));
             ConfigureTelemetry(
                 json, TelemetryServiceName(ClusterTier::kHistorian), endpoint);
@@ -471,7 +479,7 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
             json["historyCollection"] =
                 boost::json::object{{"sources", std::move(sources)}};
           },
-      .extra_config_sql = historian_sql,
+      .remove_local_config_db = true,
   });
   if (!historian.WaitListening()) {
     return ::testing::AssertionFailure()
@@ -569,7 +577,7 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
   // --- Filesystem tier -------------------------------------------------------
   // The dedicated file store: serves the FileSystem subtree from its own
   // workspace; no drivers/history/data items. It keeps a LOCAL config DB (like
-  // config/historian/proxy) because it must authenticate the proxy's svc
+  // config) because it must authenticate the proxy's svc
   // aggregation login — anonymous sessions are denied the forwarded
   // AddNodes/DeleteNodes, and remote-config tiers cannot resolve non-root
   // users yet (the known LoadNodes(UserType) gap). Its data-item rows are
@@ -765,8 +773,8 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
       {"endpoint", historian_url},
       {"user", std::string{kSvcUser}},
       {"password", std::string{kSvcPassword}},
-      {"namespaces",
-       boost::json::array{std::string{kHistoricalDbNamespaceUri}}},
+      {"namespaces", boost::json::array{std::string{kHistoricalDbNamespaceUri},
+                                        std::string{kReportNamespaceUri}}},
       {"nodes", std::move(system_historical_db_nodes)},
       // The historian raises the acknowledged copy of an event: the proxy
       // routes Acknowledge to it over the history link, since it holds the
