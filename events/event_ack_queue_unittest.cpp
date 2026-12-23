@@ -32,6 +32,10 @@ class EventAckQueueTest : public Test {
   StrictMock<scada::MockMethodService> method_service_;
 };
 
+// The parameter: whether the event is a third-party server's.
+class EventAckQueueGoneTest : public EventAckQueueTest,
+                              public WithParamInterface<bool> {};
+
 scada::CoStatus MakeStatusAwaitable(
     scada::Status status = scada::StatusCode::Good) {
   co_return std::move(status);
@@ -233,13 +237,21 @@ TEST_F(EventAckQueueTest, ResetReportsAckingFinished) {
 }
 
 // Signing out destroys the queue while the server may still be answering
-// (backlog 727).
-TEST_F(EventAckQueueTest, AnAnswerAfterTheQueueIsGoneReportsNothing) {
+// (backlog 727). A third-party server's event takes a call of its own.
+TEST_P(EventAckQueueGoneTest, AnAnswerAfterwardsReportsNothing) {
   int failures = 0;
   auto queue = std::unique_ptr<EventAckQueue>{new EventAckQueue(
       MakeQueue([&failures](const auto&...) { ++failures; }))};
   queue->OnChannelOpened(
       scada::ServiceContext{}.with_user_id(scada::NodeId{scada::id::Server}));
+
+  if (GetParam()) {
+    queue->SetForeignAcknowledge(
+        [](scada::EventId) {
+          return ForeignAckTarget{.condition_id = scada::NodeId{1, 2}};
+        },
+        [&failures](scada::EventId) { ++failures; });
+  }
 
   scada::base::AsyncCompletion answer{executor_};
   EXPECT_CALL(method_service_, Call(_, _, _, _))
@@ -254,6 +266,8 @@ TEST_F(EventAckQueueTest, AnAnswerAfterTheQueueIsGoneReportsNothing) {
   DrainExecutor();
   EXPECT_EQ(failures, 0);
 }
+
+INSTANTIATE_TEST_SUITE_P(OwnAndThirdPartyServer, EventAckQueueGoneTest, Bool());
 
 // A tagged queue (one server among several in one alarm list) holds the
 // tagged id but sends its server the server's own id.
