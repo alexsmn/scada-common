@@ -39,6 +39,8 @@ class GatedNodeFetcher final : public NodeFetcher {
     // mark one above the window and make the bound assertion read as if it
     // were off by one.
     const bool counts = node_id != uncounted_;
+    if (!counts)
+      ++uncounted_fetches_;
     if (counts)
       ++in_flight_;
     if (counts)
@@ -90,6 +92,9 @@ class GatedNodeFetcher final : public NodeFetcher {
 
   int max_in_flight() const { return max_in_flight_; }
 
+  // How often the node named to DoNotCount() was read.
+  int uncounted_fetches() const { return uncounted_fetches_; }
+
   // Excludes `node_id` from the in-flight count.
   void DoNotCount(const scada::NodeId& node_id) { uncounted_ = node_id; }
 
@@ -97,6 +102,7 @@ class GatedNodeFetcher final : public NodeFetcher {
   TestAddressSpace& address_space_;
   AnyExecutor executor_;
   scada::NodeId uncounted_;
+  int uncounted_fetches_ = 0;
   int in_flight_ = 0;
   int max_in_flight_ = 0;
   std::vector<scada::base::AsyncCompletion> pending_;
@@ -196,6 +202,22 @@ TEST_F(NodeModelLevelFetchTest, ConcurrencyIsBounded) {
   }
 
   EXPECT_TRUE(node_service_.GetNode(parent).children_fetched());
+}
+
+// A table asks for a row's node and children on every change of the row. While
+// the children load, only they are missing: reading the node again would be
+// another change, which asked again, and so on until the children arrived.
+TEST_F(NodeModelLevelFetchTest, AskingWhileChildrenLoadDoesNotReadTheNode) {
+  // More than one window, so the last ones are still held.
+  const scada::NodeId parent = MakeFolderWithChildren(40);
+  StartLevelFetch(parent);
+  ASSERT_FALSE(node_service_.GetNode(parent).children_fetched());
+  ASSERT_EQ(fetcher_->uncounted_fetches(), 1);
+
+  node_service_.GetNode(parent).StartFetch(NodeFetchStatus::NodeAndChildren);
+  Drain();
+
+  EXPECT_EQ(fetcher_->uncounted_fetches(), 1);
 }
 
 }  // namespace

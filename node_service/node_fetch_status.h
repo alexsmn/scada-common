@@ -40,4 +40,11 @@ constexpr bool Includes(NodeFetchStatus have, NodeFetchStatus want) {
   return (have & want) == want;
 }
 
+// The dimensions of |status| that |removed| does not have.
+constexpr NodeFetchStatus Without(NodeFetchStatus status,
+                                  NodeFetchStatus removed) {
+  return static_cast<NodeFetchStatus>(static_cast<unsigned>(status) &
+                                      ~static_cast<unsigned>(removed));
+}
+
 std::ostream& operator<<(std::ostream& stream, NodeFetchStatus status);

@@ -483,9 +483,12 @@ void NodeModelImpl::StartFetch(const NodeFetchStatus& requested_status,
     fetching_status_ |= requested_status;
     if (callback)
       fetch_callbacks_.emplace_back(requested_status, std::move(callback));
-    // Must copy, since |fetching_status_| can be updated.
-    auto combined_requested_status = fetching_status_;
-    OnFetchRequested(combined_requested_status);
+    // Only what is still missing. An observer that asks for the node and its
+    // children on every change would otherwise read the node again while the
+    // children load, and that read is itself a change: a loop.
+    const NodeFetchStatus missing_status =
+        Without(fetching_status_, fetch_status_);
+    OnFetchRequested(missing_status);
   }
 }
 
