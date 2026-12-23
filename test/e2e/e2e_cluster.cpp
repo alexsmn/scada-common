@@ -2,6 +2,8 @@
 
 #include "test/e2e/e2e_file_helpers.h"
 
+#include "base/check.h"
+
 #include <boost/json.hpp>
 
 #include <chrono>
@@ -196,19 +198,6 @@ std::string TelemetryServiceName(ClusterTier tier) {
   return "scada-e2e-" + std::string{name};
 }
 
-namespace {
-
-// The tier of the edge that keeps `driver`, the server.json block it runs.
-ClusterTier EdgeTier(std::string_view driver) {
-  if (driver == "modbus")
-    return ClusterTier::kModbus;
-  if (driver == "iec61850")
-    return ClusterTier::kIec61850;
-  return ClusterTier::kIec104;
-}
-
-}  // namespace
-
 int EventIdNode(ClusterTier tier) {
   // The numbers of the scada-setup tier templates
   // (scada-server-framework/tools/scada-setup/templates/*.json) and of
@@ -233,7 +222,9 @@ int EventIdNode(ClusterTier tier) {
     case ClusterTier::kVidicon:
       return 9;
   }
-  return 0;
+  // An enumerator with no case would mint at 0/0, the default every tier
+  // shares, and its ids would collide again.
+  scada::base::NotReached("ClusterTier with no events.node_id");
 }
 
 void ConfigureEventIdNode(boost::json::object& server_json, int node_id) {
@@ -492,13 +483,14 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
                               enforce_permissions, single_owner_items,
                               single_owner,
                               proxy_opcua_url = options.proxy_opcua_url](
-                                 std::string_view keep_driver,
+                                 ClusterTier tier, std::string_view keep_driver,
                                  bool dynamic_registration,
                                  std::string advertise_url) {
     return [config_url, historian_url, proxy_opcua_url, endpoint,
-            enforce_permissions, single_owner_items, single_owner, keep_driver,
-            dynamic_registration, advertise_url = std::move(advertise_url)](
-               boost::json::object& json) {
+            enforce_permissions, single_owner_items, single_owner, tier,
+            keep_driver, dynamic_registration,
+            advertise_url =
+                std::move(advertise_url)](boost::json::object& json) {
       for (std::string_view driver : {"iec60870", "modbus", "iec61850"}) {
         if (driver != keep_driver)
           json.erase(driver);
@@ -540,7 +532,7 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
           boost::json::object{{"endpoint", historian_url},
                               {"user", std::string{kSvcUser}},
                               {"password", std::string{kSvcPassword}}};
-      ConfigureEventIdNode(json, EventIdNode(EdgeTier(keep_driver)));
+      ConfigureEventIdNode(json, EventIdNode(tier));
       ConfigureTelemetry(json, "scada-e2e-" + std::string{keep_driver},
                          endpoint);
       ApplyPermissionEnforcement(json, enforce_permissions);
@@ -558,7 +550,8 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
   for (const EdgeSpec& edge : edges) {
     ServerTier* launched = Tier(edge.tier);
     launched->Launch(ServerTier::Options{
-        .configure = make_edge_configure(edge.driver, edge.dynamic_registration,
+        .configure = make_edge_configure(edge.tier, edge.driver,
+                                         edge.dynamic_registration,
                                          launched->OpcUaUrl()),
         .remove_local_config_db = true,
     });
