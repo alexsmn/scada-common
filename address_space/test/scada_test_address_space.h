@@ -845,14 +845,31 @@ inline void AddScadaHistoryTestTypes(AddressSpaceImpl& address_space) {
             .display_name = std::move(display_name),
             .data_type = {scada::id::Int32, scada::NamespaceIndexes::NS0}}});
   };
+  // The live counters are components, not properties.
+  const auto add_component = [&nodes](const scada::NodeId& component_id,
+                                      const char* browse_name,
+                                      std::u16string display_name) {
+    nodes.push_back(scada::NodeState{
+        .node_id = component_id,
+        .node_class = scada::NodeClass::Variable,
+        .type_definition_id = {scada::id::BaseVariableType,
+                               scada::NamespaceIndexes::NS0},
+        .parent_id = hi::HistoricalDatabaseType,
+        .reference_type_id = {scada::id::HasComponent,
+                              scada::NamespaceIndexes::NS0},
+        .attributes = scada::NodeAttributes{
+            .browse_name = browse_name,
+            .display_name = std::move(display_name),
+            .data_type = {scada::id::Int32, scada::NamespaceIndexes::NS0}}});
+  };
   // Display names mirror history.xml.
   add_property(hi::HistoricalDatabaseType_Depth, "Depth", u"Глубина, дн");
-  add_property(hi::HistoricalDatabaseType_ItemCount, "ItemCount",
-               u"Количество измерений");
-  add_property(hi::HistoricalDatabaseType_WriteValueCount, "WriteValueCount",
-               u"Количество записанных измерений");
-  add_property(hi::HistoricalDatabaseType_PendingTaskCount, "PendingTaskCount",
-               u"Очередь записи измерений");
+  add_component(hi::HistoricalDatabaseType_ItemCount, "ItemCount",
+                u"Количество измерений");
+  add_component(hi::HistoricalDatabaseType_WriteValueCount, "WriteValueCount",
+                u"Количество записанных измерений");
+  add_component(hi::HistoricalDatabaseType_PendingTaskCount, "PendingTaskCount",
+                u"Очередь записи измерений");
 
   for (const auto& node : nodes) {
     [[maybe_unused]] const auto result = factory.CreateNode(node);
@@ -899,6 +916,24 @@ inline void AddScadaReportTestTypes(AddressSpaceImpl& address_space) {
             .type_definition_id = ns0(scada::id::PropertyType),
             .parent_id = owner_id,
             .reference_type_id = ns0(scada::id::HasProperty),
+            .attributes =
+                scada::NodeAttributes{.browse_name = browse_name,
+                                      .display_name = std::move(display_name),
+                                      .data_type = data_type,
+                                      .value = std::move(value)}});
+      };
+
+  // The run state is components, not properties.
+  const auto add_component =
+      [&](const scada::NodeId& component_id, const scada::NodeId& owner_id,
+          const char* browse_name, std::u16string display_name,
+          const scada::NodeId& data_type, scada::Variant value = {}) {
+        nodes.push_back(scada::NodeState{
+            .node_id = component_id,
+            .node_class = scada::NodeClass::Variable,
+            .type_definition_id = ns0(scada::id::BaseVariableType),
+            .parent_id = owner_id,
+            .reference_type_id = ns0(scada::id::HasComponent),
             .attributes =
                 scada::NodeAttributes{.browse_name = browse_name,
                                       .display_name = std::move(display_name),
@@ -971,12 +1006,12 @@ inline void AddScadaReportTestTypes(AddressSpaceImpl& address_space) {
                u"Хранить результатов", kInt32);
   add_property(hi::ReportType_Enabled, type, "Enabled", u"Включён",
                ns0(scada::id::Boolean));
-  add_property(hi::ReportType_LastRunTime, type, "LastRunTime",
-               u"Последний запуск", kDateTime);
-  add_property(hi::ReportType_LastRunStatus, type, "LastRunStatus",
-               u"Состояние", kString);
-  add_property(hi::ReportType_NextRunTime, type, "NextRunTime",
-               u"Следующий запуск", kDateTime);
+  add_component(hi::ReportType_LastRunTime, type, "LastRunTime",
+                u"Последний запуск", kDateTime);
+  add_component(hi::ReportType_LastRunStatus, type, "LastRunStatus",
+                u"Состояние", kString);
+  add_component(hi::ReportType_NextRunTime, type, "NextRunTime",
+                u"Следующий запуск", kDateTime);
 
   for (const auto& node : nodes) {
     [[maybe_unused]] const auto result = factory.CreateNode(node);
