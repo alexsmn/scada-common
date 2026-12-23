@@ -180,4 +180,285 @@
       <Reference ReferenceType="HasModellingRule">i=11508</Reference>
     </References>
   </UAObject>
+  <UAObjectType NodeId="ns=1;i=15158" BrowseName="ReportType" SymbolicName="ReportType">
+    <DisplayName Locale="ru">Отчёт</DisplayName>
+    <DisplayName Locale="en">Report</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
+    </References>
+  </UAObjectType>
+  <UAObject NodeId="ns=1;i=15159" BrowseName="Reports" SymbolicName="Reports" ParentNodeId="i=85">
+    <DisplayName Locale="ru">Отчёты</DisplayName>
+    <DisplayName Locale="en">Reports</DisplayName>
+    <References>
+      <Reference ReferenceType="Organizes" IsForward="false">i=85</Reference>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=15160</Reference>
+    </References>
+  </UAObject>
+  <UAObjectType NodeId="ns=1;i=15160" BrowseName="ReportsFolderType" SymbolicName="ReportsFolderType">
+    <DisplayName Locale="ru">ReportsFolderType</DisplayName>
+    <DisplayName Locale="en">ReportsFolderType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=61</Reference>
+    </References>
+  </UAObjectType>
+  <UAObject NodeId="ns=1;i=15161" BrowseName="&lt;Report&gt;" SymbolicName="ReportsFolderType_ReportPlaceholder" ParentNodeId="ns=1;i=15160">
+    <DisplayName>&lt;Report&gt;</DisplayName>
+    <References>
+      <Reference ReferenceType="Organizes" IsForward="false">ns=1;i=15160</Reference>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasModellingRule">i=11508</Reference>
+    </References>
+  </UAObject>
+  <UAVariable NodeId="ns=1;i=15162" BrowseName="Items" SymbolicName="ReportType_Items" ParentNodeId="ns=1;i=15158" DataType="String">
+    <DisplayName Locale="ru">Объекты</DisplayName>
+    <DisplayName Locale="en">Objects</DisplayName>
+    <Description>NodeIds of the reported objects, separated by semicolons or line breaks; one column each.</Description>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAVariable>
+  <UADataType NodeId="ns=1;i=15164" BrowseName="ReportPeriodType" SymbolicName="ReportPeriodDataType">
+    <DisplayName Locale="ru">Период отчёта</DisplayName>
+    <DisplayName Locale="en">Report period</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=29</Reference>
+    </References>
+  </UADataType>
+  <UAVariable NodeId="ns=1;i=15165" BrowseName="EnumStrings" SymbolicName="ReportPeriodDataType_EnumStrings" ParentNodeId="ns=1;i=15164" DataType="LocalizedText" ValueRank="1">
+    <DisplayName>EnumStrings</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15164</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+    </References>
+    <Value>
+      <uax:ListOfLocalizedText>
+        <uax:LocalizedText><uax:Text>Прошлые сутки</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>Прошлая неделя</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>Прошлый месяц</uax:Text></uax:LocalizedText>
+      </uax:ListOfLocalizedText>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15163" BrowseName="Period" SymbolicName="ReportType_Period" ParentNodeId="ns=1;i=15158" DataType="ns=1;i=15164">
+    <DisplayName Locale="ru">Период</DisplayName>
+    <DisplayName Locale="en">Period</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Int32>0</uax:Int32></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15166" BrowseName="Interval" SymbolicName="ReportType_Interval" ParentNodeId="ns=1;i=15158" DataType="Int32">
+    <DisplayName Locale="ru">Интервал, мин</DisplayName>
+    <DisplayName Locale="en">Interval, min</DisplayName>
+    <Description>Minutes per row. A multiple of 1440 counts calendar days in the report&#x27;s time zone.</Description>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Int32>60</uax:Int32></Value>
+  </UAVariable>
+  <UADataType NodeId="ns=1;i=15168" BrowseName="ReportFunctionType" SymbolicName="ReportFunctionDataType">
+    <DisplayName Locale="ru">Функция отчёта</DisplayName>
+    <DisplayName Locale="en">Report function</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=29</Reference>
+    </References>
+  </UADataType>
+  <UAVariable NodeId="ns=1;i=15169" BrowseName="EnumStrings" SymbolicName="ReportFunctionDataType_EnumStrings" ParentNodeId="ns=1;i=15168" DataType="LocalizedText" ValueRank="1">
+    <DisplayName>EnumStrings</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15168</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+    </References>
+    <Value>
+      <uax:ListOfLocalizedText>
+        <uax:LocalizedText><uax:Text>Среднее</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>Среднее по времени</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>Интеграл по времени</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>Минимум</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>Максимум</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>Первое</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>Последнее</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>Количество</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>Расход</uax:Text></uax:LocalizedText>
+      </uax:ListOfLocalizedText>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15167" BrowseName="Function" SymbolicName="ReportType_Function" ParentNodeId="ns=1;i=15158" DataType="ns=1;i=15168">
+    <DisplayName Locale="ru">Функция</DisplayName>
+    <DisplayName Locale="en">Function</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Int32>0</uax:Int32></Value>
+  </UAVariable>
+  <UADataType NodeId="ns=1;i=15171" BrowseName="ReportComparisonType" SymbolicName="ReportComparisonDataType">
+    <DisplayName Locale="ru">Сравнение в отчёте</DisplayName>
+    <DisplayName Locale="en">Report comparison</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=29</Reference>
+    </References>
+  </UADataType>
+  <UAVariable NodeId="ns=1;i=15172" BrowseName="EnumStrings" SymbolicName="ReportComparisonDataType_EnumStrings" ParentNodeId="ns=1;i=15171" DataType="LocalizedText" ValueRank="1">
+    <DisplayName>EnumStrings</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15171</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+    </References>
+    <Value>
+      <uax:ListOfLocalizedText>
+        <uax:LocalizedText><uax:Text>Нет</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>С предыдущими сутками</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>С предыдущей неделей</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>С предыдущим периодом</uax:Text></uax:LocalizedText>
+      </uax:ListOfLocalizedText>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15170" BrowseName="Comparison" SymbolicName="ReportType_Comparison" ParentNodeId="ns=1;i=15158" DataType="ns=1;i=15171">
+    <DisplayName Locale="ru">Сравнение</DisplayName>
+    <DisplayName Locale="en">Comparison</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Int32>0</uax:Int32></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15173" BrowseName="TimeZone" SymbolicName="ReportType_TimeZone" ParentNodeId="ns=1;i=15158" DataType="String">
+    <DisplayName Locale="ru">Часовой пояс</DisplayName>
+    <DisplayName Locale="en">Time zone</DisplayName>
+    <Description>IANA name, for example Europe/Moscow.</Description>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAVariable>
+  <UADataType NodeId="ns=1;i=15175" BrowseName="ReportRecurrenceType" SymbolicName="ReportRecurrenceDataType">
+    <DisplayName Locale="ru">Повторение отчёта</DisplayName>
+    <DisplayName Locale="en">Report recurrence</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=29</Reference>
+    </References>
+  </UADataType>
+  <UAVariable NodeId="ns=1;i=15176" BrowseName="EnumStrings" SymbolicName="ReportRecurrenceDataType_EnumStrings" ParentNodeId="ns=1;i=15175" DataType="LocalizedText" ValueRank="1">
+    <DisplayName>EnumStrings</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15175</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+    </References>
+    <Value>
+      <uax:ListOfLocalizedText>
+        <uax:LocalizedText><uax:Text>Ежедневно</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>Еженедельно</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>Ежемесячно</uax:Text></uax:LocalizedText>
+      </uax:ListOfLocalizedText>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15174" BrowseName="Recurrence" SymbolicName="ReportType_Recurrence" ParentNodeId="ns=1;i=15158" DataType="ns=1;i=15175">
+    <DisplayName Locale="ru">Повторение</DisplayName>
+    <DisplayName Locale="en">Repeats</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Int32>0</uax:Int32></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15177" BrowseName="RunDay" SymbolicName="ReportType_RunDay" ParentNodeId="ns=1;i=15158" DataType="Int32">
+    <DisplayName Locale="ru">День запуска</DisplayName>
+    <DisplayName Locale="en">Run day</DisplayName>
+    <Description>Day of the week (1 is Monday) or of the month; unused by a daily report. A month too short for the day runs on its last day.</Description>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Int32>1</uax:Int32></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15178" BrowseName="RunTime" SymbolicName="ReportType_RunTime" ParentNodeId="ns=1;i=15158" DataType="String">
+    <DisplayName Locale="ru">Время запуска</DisplayName>
+    <DisplayName Locale="en">Run time</DisplayName>
+    <Description>HH:MM in the report&#x27;s time zone.</Description>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:String>00:30</uax:String></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15179" BrowseName="ResultCount" SymbolicName="ReportType_ResultCount" ParentNodeId="ns=1;i=15158" DataType="Int32">
+    <DisplayName Locale="ru">Хранить результатов</DisplayName>
+    <DisplayName Locale="en">Results to keep</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Int32>24</uax:Int32></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15180" BrowseName="Enabled" SymbolicName="ReportType_Enabled" ParentNodeId="ns=1;i=15158" DataType="Boolean">
+    <DisplayName Locale="ru">Включён</DisplayName>
+    <DisplayName Locale="en">Enabled</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Boolean>true</uax:Boolean></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15181" BrowseName="Results" SymbolicName="ReportType_Results" ParentNodeId="ns=1;i=15158" DataType="String" AccessLevel="4" UserAccessLevel="4" Historizing="true">
+    <DisplayName Locale="ru">Результаты</DisplayName>
+    <DisplayName Locale="en">Results</DisplayName>
+    <Description>The finished reports, read as this variable&#x27;s history: one CSV document per run, timestamped with the end of its period.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15182" BrowseName="LastRunTime" SymbolicName="ReportType_LastRunTime" ParentNodeId="ns=1;i=15158" DataType="DateTime">
+    <DisplayName Locale="ru">Последний запуск</DisplayName>
+    <DisplayName Locale="en">Last run</DisplayName>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15183" BrowseName="LastRunStatus" SymbolicName="ReportType_LastRunStatus" ParentNodeId="ns=1;i=15158" DataType="String">
+    <DisplayName Locale="ru">Состояние</DisplayName>
+    <DisplayName Locale="en">Status</DisplayName>
+    <Description>Empty before the first run, OK, or why the last run failed.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15184" BrowseName="NextRunTime" SymbolicName="ReportType_NextRunTime" ParentNodeId="ns=1;i=15158" DataType="DateTime">
+    <DisplayName Locale="ru">Следующий запуск</DisplayName>
+    <DisplayName Locale="en">Next run</DisplayName>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAVariable>
+  <UAMethod NodeId="ns=1;i=15185" BrowseName="Start" SymbolicName="ReportType_Start" ParentNodeId="ns=1;i=15158">
+    <DisplayName Locale="ru">Запустить сейчас</DisplayName>
+    <DisplayName Locale="en">Run now</DisplayName>
+    <Description>Builds the report for its last finished period and returns when the result is stored.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15158</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
 </UANodeSet>

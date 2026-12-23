@@ -16,10 +16,11 @@ import scada.core;
 
 namespace scada {
 
-CoStatusOr<CallResult> LocalMethodService::Call(NodeId /*node_id*/,
-                                  NodeId /*method_id*/,
-                                  std::vector<Variant> /*arguments*/,
-                                  ServiceContext /*context*/) {
+CoStatusOr<CallResult> LocalMethodService::Call(
+    NodeId /*node_id*/,
+    NodeId /*method_id*/,
+    std::vector<Variant> /*arguments*/,
+    ServiceContext /*context*/) {
   co_return Status{StatusCode::Bad};
 }
 

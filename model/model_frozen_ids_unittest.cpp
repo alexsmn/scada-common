@@ -67,7 +67,8 @@ TEST(ModelFrozenIds, NamespaceShortNames) {
                                                    "CONFIGURATION",
                                                    "HISTORICAL_CONFIG",
                                                    "USER_EXTENSION",
-                                                   "GDS"};
+                                                   "GDS",
+                                                   "REPORT"};
   ASSERT_EQ(std::size(kExpected), NamespaceIndexes::END);
   for (NamespaceIndex i = 0; i != NamespaceIndexes::END; ++i)
     EXPECT_EQ(GetNamespaceName(i), kExpected[i]) << "namespace index " << i;
@@ -89,7 +90,8 @@ TEST(ModelFrozenIds, NamespaceIndices) {
   // The OPC Foundation's GDS namespace, served by scada-config's
   // CertificateManager (docs/server/inter-tier-opcua-security.md).
   EXPECT_EQ(NamespaceIndexes::GDS, 35);
-  EXPECT_EQ(NamespaceIndexes::END, 36);
+  EXPECT_EQ(NamespaceIndexes::REPORT, 36);
+  EXPECT_EQ(NamespaceIndexes::END, 37);
 }
 
 // Representative node-id values spanning every domain. These are stored in
@@ -218,6 +220,12 @@ TEST(ModelFrozenIds, NodeIdValues) {
   // i=56) — the NS0 ids are core constants, not model-generated.
   EXPECT_EQ(history::id::HistoricalDataConfigurationType.numeric_id(), 368u);
   EXPECT_EQ(history::id::HistoricalDataConfigurations.numeric_id(), 369u);
+  // Scheduled reports (ADR 0017).
+  EXPECT_EQ(history::id::ReportType.numeric_id(), 15158u);
+  EXPECT_EQ(history::id::Reports.numeric_id(), 15159u);
+  EXPECT_EQ(history::id::ReportType_Items.numeric_id(), 15162u);
+  EXPECT_EQ(history::id::ReportType_Results.numeric_id(), 15181u);
+  EXPECT_EQ(history::id::ReportType_Start.numeric_id(), 15185u);
 
   // security::
   EXPECT_EQ(security::numeric_id::Users, 29u);
@@ -238,7 +246,7 @@ TEST(ModelFrozenIds, NodeIdValues) {
 // index every stored row NodeId carries. Both sides of each pair are persisted
 // in configuration databases, so the association is frozen too.
 TEST(ModelFrozenIds, ConfigTableRegistry) {
-  ASSERT_EQ(std::size(model::kConfigTables), 21u);
+  ASSERT_EQ(std::size(model::kConfigTables), 22u);
 
   const auto expect_entry =
       [](const model::ConfigTableEntry& entry, const NodeId& type_definition_id,
@@ -303,6 +311,8 @@ TEST(ModelFrozenIds, ConfigTableRegistry) {
   // The vendor extension of the standard user record (A1b).
   expect_entry(tables[20], security::id::UserExtensionType,
                NamespaceIndexes::USER_EXTENSION, "security", "dedicated");
+  expect_entry(tables[21], history::id::ReportType, NamespaceIndexes::REPORT,
+               "history", "dedicated");
 
   ASSERT_EQ(std::size(model::kConfigTableGroups), 6u);
   EXPECT_EQ(model::kConfigTableGroups[0], "data_items");

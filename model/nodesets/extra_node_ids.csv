@@ -16,6 +16,7 @@ devices,id,DeviceType_WriteParam,138,SCADA
 devices,numeric_id,Iec60870DeviceType_InterrogationPeriodGroup1,200,SCADA
 history,id,SystemDatabase,233,SCADA
 history,numeric_id,HistoricalDatabases,12,SCADA
+history,numeric_id,Reports,15159,SCADA
 scada,id,HasParentReferenceType,340,SCADA
 scada,id,NextId,352,SCADA
 security,id,RootUser,234,SCADA

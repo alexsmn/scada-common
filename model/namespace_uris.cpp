@@ -103,6 +103,8 @@ std::vector<std::string> GetCanonicalNamespaceUris() {
   // https://reference.opcfoundation.org/Core/Part12/v105/docs/7.9), so its
   // NodeIds are the standard ones and any GDS client can call them.
   uris[NamespaceIndexes::GDS] = "http://opcfoundation.org/UA/GDS/";
+  uris[NamespaceIndexes::REPORT] =
+      "http://telecontrol.ru/opcua/history/ReportType";
   return uris;
 }
 

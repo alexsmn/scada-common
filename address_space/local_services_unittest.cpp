@@ -268,6 +268,44 @@ TEST(LocalHistoryService, CoroutineHistoryReadRawReturnsGeneratedProfile) {
   EXPECT_FALSE(result->values.front().value.is_null());
 }
 
+// A node given its values outright answers with those the window holds and
+// synthesizes nothing.
+TEST(LocalHistoryService, ReadReturnsTheStoredValuesInsideTheWindow) {
+  TestExecutor executor;
+  LocalHistoryService service;
+  const NodeId node_id{7, 2};
+  const scada::Time start = scada::Now() - std::chrono::hours(3);
+  std::vector<DataValue> stored;
+  for (int hour = 0; hour < 3; ++hour) {
+    const scada::Time time = start + std::chrono::hours(hour);
+    stored.emplace_back(Variant{hour}, Qualifier{}, time, time);
+  }
+  service.SetRawValues(node_id, stored);
+
+  auto result = WaitAwaitable(
+      executor,
+      service.HistoryReadRaw(
+          scada::ServiceContext{},
+          HistoryReadRawDetails{.node_id = node_id,
+                                .from = start + std::chrono::hours(1),
+                                .to = start + std::chrono::hours(2)}));
+
+  ASSERT_TRUE(result.ok()) << result.status();
+  EXPECT_THAT(result->values, testing::ElementsAre(stored[1]));
+
+  // A start later than the end asks for the newest first.
+  result = WaitAwaitable(
+      executor,
+      service.HistoryReadRaw(
+          scada::ServiceContext{},
+          HistoryReadRawDetails{.node_id = node_id,
+                                .from = scada::Now(),
+                                .to = start + std::chrono::hours(1)}));
+
+  ASSERT_TRUE(result.ok()) << result.status();
+  EXPECT_THAT(result->values, testing::ElementsAre(stored[2], stored[1]));
+}
+
 // A narrow window (a table row's 1 h sparkline) reads every sample of the
 // stored series inside it, on the series' fixed spacing.
 TEST(LocalHistoryService, ReadReturnsTheSeriesSamplesInsideTheWindow) {

@@ -860,6 +860,130 @@ inline void AddScadaHistoryTestTypes(AddressSpaceImpl& address_space) {
   }
 }
 
+// Adds the scheduled-report test types: the Reports folder and the ReportType
+// with the settings and run state the Reports table shows. Display names and
+// enumeration texts mirror history.xml.
+inline void AddScadaReportTestTypes(AddressSpaceImpl& address_space) {
+  GenericNodeFactory factory{address_space};
+
+  namespace hi = scada::history::id;
+
+  std::vector<scada::NodeState> nodes;
+
+  const auto ns0 = [](scada::NumericId id) {
+    return scada::NodeId{id, scada::NamespaceIndexes::NS0};
+  };
+
+  const auto add_type =
+      [&](const scada::NodeId& type_id, scada::NodeClass node_class,
+          const scada::NodeId& supertype_id, const char* browse_name,
+          std::u16string display_name) {
+        nodes.push_back(scada::NodeState{
+            .node_id = type_id,
+            .node_class = node_class,
+            .parent_id = supertype_id,
+            .reference_type_id = ns0(scada::id::HasSubtype),
+            .attributes =
+                scada::NodeAttributes{.browse_name = browse_name,
+                                      .display_name = std::move(display_name)},
+            .supertype_id = supertype_id});
+      };
+
+  const auto add_property =
+      [&](const scada::NodeId& property_id, const scada::NodeId& owner_id,
+          const char* browse_name, std::u16string display_name,
+          const scada::NodeId& data_type, scada::Variant value = {}) {
+        nodes.push_back(scada::NodeState{
+            .node_id = property_id,
+            .node_class = scada::NodeClass::Variable,
+            .type_definition_id = ns0(scada::id::PropertyType),
+            .parent_id = owner_id,
+            .reference_type_id = ns0(scada::id::HasProperty),
+            .attributes =
+                scada::NodeAttributes{.browse_name = browse_name,
+                                      .display_name = std::move(display_name),
+                                      .data_type = data_type,
+                                      .value = std::move(value)}});
+      };
+
+  const auto add_enumeration =
+      [&](const scada::NodeId& type_id, const scada::NodeId& strings_id,
+          const char* browse_name, std::vector<scada::LocalizedText> texts) {
+        add_type(type_id, scada::NodeClass::DataType,
+                 ns0(scada::id::Enumeration), browse_name, u"");
+        add_property(strings_id, type_id, "EnumStrings", u"EnumStrings",
+                     ns0(scada::id::LocalizedText),
+                     scada::Variant{std::move(texts)});
+      };
+
+  add_enumeration(hi::ReportPeriodDataType,
+                  hi::ReportPeriodDataType_EnumStrings, "ReportPeriodType",
+                  {u"Прошлые сутки", u"Прошлая неделя", u"Прошлый месяц"});
+  add_enumeration(
+      hi::ReportFunctionDataType, hi::ReportFunctionDataType_EnumStrings,
+      "ReportFunctionType",
+      {u"Среднее", u"Среднее по времени", u"Интеграл по времени", u"Минимум",
+       u"Максимум", u"Первое", u"Последнее", u"Количество", u"Расход"});
+  add_enumeration(hi::ReportComparisonDataType,
+                  hi::ReportComparisonDataType_EnumStrings,
+                  "ReportComparisonType",
+                  {u"Нет", u"С предыдущими сутками", u"С предыдущей неделей",
+                   u"С предыдущим периодом"});
+  add_enumeration(
+      hi::ReportRecurrenceDataType, hi::ReportRecurrenceDataType_EnumStrings,
+      "ReportRecurrenceType", {u"Ежедневно", u"Еженедельно", u"Ежемесячно"});
+
+  add_type(hi::ReportsFolderType, scada::NodeClass::ObjectType,
+           ns0(scada::id::FolderType), "ReportsFolderType",
+           u"ReportsFolderType");
+  nodes.push_back(scada::NodeState{
+      .node_id = hi::Reports,
+      .node_class = scada::NodeClass::Object,
+      .type_definition_id = hi::ReportsFolderType,
+      .parent_id = ns0(scada::id::ObjectsFolder),
+      .reference_type_id = ns0(scada::id::Organizes),
+      .attributes = scada::NodeAttributes{.browse_name = "Reports",
+                                          .display_name = u"Отчёты"}});
+
+  add_type(hi::ReportType, scada::NodeClass::ObjectType,
+           ns0(scada::id::BaseObjectType), "ReportType", u"Отчёт");
+  const scada::NodeId kInt32 = ns0(scada::id::Int32);
+  const scada::NodeId kString = ns0(scada::id::String);
+  const scada::NodeId kDateTime = ns0(scada::id::DateTime);
+  const scada::NodeId type = hi::ReportType;
+  add_property(hi::ReportType_Items, type, "Items", u"Объекты", kString);
+  add_property(hi::ReportType_Period, type, "Period", u"Период",
+               hi::ReportPeriodDataType);
+  add_property(hi::ReportType_Interval, type, "Interval", u"Интервал, мин",
+               kInt32);
+  add_property(hi::ReportType_Function, type, "Function", u"Функция",
+               hi::ReportFunctionDataType);
+  add_property(hi::ReportType_Comparison, type, "Comparison", u"Сравнение",
+               hi::ReportComparisonDataType);
+  add_property(hi::ReportType_TimeZone, type, "TimeZone", u"Часовой пояс",
+               kString);
+  add_property(hi::ReportType_Recurrence, type, "Recurrence", u"Повторение",
+               hi::ReportRecurrenceDataType);
+  add_property(hi::ReportType_RunDay, type, "RunDay", u"День запуска", kInt32);
+  add_property(hi::ReportType_RunTime, type, "RunTime", u"Время запуска",
+               kString);
+  add_property(hi::ReportType_ResultCount, type, "ResultCount",
+               u"Хранить результатов", kInt32);
+  add_property(hi::ReportType_Enabled, type, "Enabled", u"Включён",
+               ns0(scada::id::Boolean));
+  add_property(hi::ReportType_LastRunTime, type, "LastRunTime",
+               u"Последний запуск", kDateTime);
+  add_property(hi::ReportType_LastRunStatus, type, "LastRunStatus",
+               u"Состояние", kString);
+  add_property(hi::ReportType_NextRunTime, type, "NextRunTime",
+               u"Следующий запуск", kDateTime);
+
+  for (const auto& node : nodes) {
+    [[maybe_unused]] const auto result = factory.CreateNode(node);
+    scada::base::Check(result.first);
+  }
+}
+
 // Adds the filesystem test nodes: the FileSystem root folder (Organizes under
 // ObjectsFolder) with its FileSystemType, plus the FileDirectoryType and
 // FileType instance types a file store hangs off. The
@@ -949,6 +1073,7 @@ class ScadaTestAddressSpace : public AddressSpaceImpl {
     AddScadaSecurityTestTypes(*this);
     AddScadaSimulationTestTypes(*this);
     AddScadaHistoryTestTypes(*this);
+    AddScadaReportTestTypes(*this);
     AddScadaFilesystemTestTypes(*this);
 
     // All SCADA reference types are subtypes of NonHierarchicalReferences in
@@ -1042,6 +1167,8 @@ class ScadaTestAddressSpace : public AddressSpaceImpl {
     AddCreatablePlaceholder(scada::history::id::HistoricalDatabasesFolderType,
                             scada::history::id::HistoricalDatabaseType,
                             "<HistoricalDatabase>");
+    AddCreatablePlaceholder(scada::history::id::ReportsFolderType,
+                            scada::history::id::ReportType, "<Report>");
   }
 
   ~ScadaTestAddressSpace() { Clear(); }

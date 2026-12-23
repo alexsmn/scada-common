@@ -48,6 +48,11 @@ class LocalHistoryService : public HistoryService {
                      double base_value,
                      std::optional<double> noise_stddev = std::nullopt);
 
+  // Gives `node_id` exactly the stored `values`, oldest first, in place of a
+  // synthesized series: for history that is not a number, such as the results
+  // of a scheduled report.
+  void SetRawValues(const NodeId& node_id, std::vector<DataValue> values);
+
   void AddEvent(Event event);
 
   // Freezes the service's notion of "now". Event timestamps and the end of
@@ -131,6 +136,7 @@ class LocalHistoryService : public HistoryService {
                             std::int64_t sample_index);
 
   std::unordered_map<NodeId, RawProfile> raw_profiles_;
+  std::unordered_map<NodeId, std::vector<DataValue>> raw_values_;
   std::vector<Event> events_;
   scada::Time now_override_ = scada::kNullTime;
 };

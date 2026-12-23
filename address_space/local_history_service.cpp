@@ -61,6 +61,11 @@ UInt32 LocalHistoryService::ParseSeverity(const boost::json::value& value) {
   return kSeverityNormal;
 }
 
+void LocalHistoryService::SetRawValues(const NodeId& node_id,
+                                       std::vector<DataValue> values) {
+  raw_values_.insert_or_assign(node_id, std::move(values));
+}
+
 void LocalHistoryService::SetNowOverride(scada::Time now) {
   now_override_ = now;
 }
@@ -164,6 +169,29 @@ CoStatusOr<HistoryReadEventsResult> LocalHistoryService::HistoryReadEvents(
 
 HistoryReadRawResult LocalHistoryService::ReadRaw(
     HistoryReadRawDetails details) const {
+  if (auto stored = raw_values_.find(details.node_id);
+      stored != raw_values_.end()) {
+    // A start later than the end asks for the newest first, as the archive
+    // answers it.
+    const bool backward = !scada::IsNull(details.from) &&
+                          !scada::IsNull(details.to) &&
+                          details.from > details.to;
+    if (backward)
+      std::swap(details.from, details.to);
+
+    HistoryReadRawResult result;
+    for (const DataValue& value : stored->second) {
+      const scada::Time time = value.source_timestamp;
+      if ((scada::IsNull(details.from) || time >= details.from) &&
+          (scada::IsNull(details.to) || time < details.to)) {
+        result.values.push_back(value);
+      }
+    }
+    if (backward)
+      std::ranges::reverse(result.values);
+    return result;
+  }
+
   // No profile, no history. The service is backed by an explicit table of
   // per-node base values; a node absent from it is one the caller never
   // described, and synthesizing a series for it anyway (this used to fall back
