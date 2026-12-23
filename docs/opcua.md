@@ -1,14 +1,8 @@
 # OPC UA Module and Endpoint Design
 
 Status: Living reference
-Last verified against code: 2026-11-03 for the framework's module
-integration suite (live again) under "Test strategy"; 2026-09-27 for
-`max_message_size` in the
-WebSocket options and for the `TestExecutor` timer note under "Test
-strategy"; 2026-08-31 (the "Test strategy" section's inventory
-of WebSocket suites only, re-read against `git ls-files` — two claims about
-which suites exist were wrong and are corrected; the rest last verified
-2026-08-02)
+Last verified against code: 2026-12-22, for `ClientSubscription` only; the rest
+was not re-read then.
 
 The server exposes two sibling OPC UA transport adapters over the same
 semantic core: a classic `opc.tcp://` UA Binary endpoint and a browser-facing
@@ -296,6 +290,10 @@ Responsibilities:
   live values at all.
 - `CloseAllViews(status)` so consumers parked in `ReadNext` observe a lost
   subscription instead of waiting forever
+- on a server without ConditionRefresh2, move an event item whose consumer asked
+  for a refresh to a server-side subscription of its own, the one exception to
+  "single", and call ConditionRefresh there. The same Publish loop serves both,
+  routing by SubscriptionId
 
 ### `MonitoredItemSubscription`
 
