@@ -12,7 +12,9 @@
 #include "scada/co_result.h"
 #include "scada/role_permission_encoding.h"
 
+#include <optional>
 #include <ranges>
+#include <vector>
 
 namespace {
 
@@ -22,21 +24,30 @@ constexpr scada::Int32 kAny = -2;
 constexpr scada::Int32 kScalar = -1;
 constexpr scada::Int32 kOneDimension = 1;
 
-// The ValueRank of a node holding `value`: one dimension for an array (a
-// scada::Variant is never multi-dimensional), otherwise `otherwise`.
-scada::Int32 ValueRankOf(const scada::Variant& value, scada::Int32 otherwise) {
-  return value.is_array() ? kOneDimension : otherwise;
+// The ValueRank of a node: the one the model declares, which is all there is to
+// go by when the value is served live and the node holds a placeholder. Failing
+// that, the rank of `value`: one dimension for an array (a scada::Variant is
+// never multi-dimensional), otherwise `otherwise`.
+scada::Int32 ValueRankOf(std::optional<scada::Int32> declared,
+                         const scada::Variant& value,
+                         scada::Int32 otherwise) {
+  return declared.value_or(value.is_array() ? kOneDimension : otherwise);
 }
 
-// The ArrayDimensions of a node holding `value`: "the maximum supported length
+// The ArrayDimensions of a node of `value_rank`: "the maximum supported length
 // of each dimension. If the maximum is unknown the value shall be 0", and
 // "this Attribute shall be null if the Value is not an array" (Part 3 §5.6.2;
 // for a VariableType, §5.6.5,
-// https://reference.opcfoundation.org/Core/Part3/v105/docs/5.6.5).
-scada::Variant ArrayDimensionsOf(const scada::Variant& value) {
-  if (!value.is_array())
+// https://reference.opcfoundation.org/Core/Part3/v105/docs/5.6.5). A rank
+// declared without dimensions has one unknown maximum per dimension.
+scada::Variant ArrayDimensionsOf(scada::Int32 value_rank,
+                                 const std::vector<scada::UInt32>& declared) {
+  if (value_rank <= 0)
     return {};
-  return scada::Variant{std::vector<scada::UInt32>{0}};
+  if (!declared.empty())
+    return scada::Variant{declared};
+  return scada::Variant{
+      std::vector<scada::UInt32>(static_cast<size_t>(value_rank), 0)};
 }
 
 }  // namespace
@@ -145,18 +156,20 @@ scada::DataValue SyncAttributeServiceImpl::ReadNode(
         return variable->GetValue();
       // Mandatory VariableNode attributes (OPC UA Part 3 §5.6.2,
       // https://reference.opcfoundation.org/Core/Part3/v105/docs/5.6.2). The
-      // node model does not carry these, so return conformant defaults: the
-      // ValueRank and ArrayDimensions of the value the node holds,
-      // current-read access (these static nodes are not writable through this
-      // service), no historizing, and no minimum sampling interval. Clients
-      // (and the CTT) require these to be readable rather than
-      // Bad_AttributeIdInvalid.
+      // node model carries only a declared ValueRank and ArrayDimensions (else
+      // they follow the value the node holds), so the rest are conformant
+      // defaults: current-read access (these static nodes are not writable
+      // through this service), no historizing, and no minimum sampling
+      // interval. Clients (and the CTT) require these to be readable rather
+      // than Bad_AttributeIdInvalid.
       case scada::AttributeId::ValueRank:
-        return scada::MakeReadResult(
-            ValueRankOf(variable->GetValue().value, kScalar));
+        return scada::MakeReadResult(ValueRankOf(
+            variable->value_rank(), variable->GetValue().value, kScalar));
       case scada::AttributeId::ArrayDimensions:
         return scada::MakeReadResult(
-            ArrayDimensionsOf(variable->GetValue().value));
+            ArrayDimensionsOf(ValueRankOf(variable->value_rank(),
+                                          variable->GetValue().value, kScalar),
+                              variable->array_dimensions()));
       case scada::AttributeId::AccessLevel:
         return scada::MakeReadResult(
             scada::UInt8{scada::access_level::kCurrentRead});
@@ -181,13 +194,15 @@ scada::DataValue SyncAttributeServiceImpl::ReadNode(
         return scada::MakeReadResult(variable_type->default_value());
       // ValueRank is mandatory on a VariableType too (OPC UA Part 3 §5.6.5,
       // https://reference.opcfoundation.org/Core/Part3/v105/docs/5.6.5). A type
-      // with no default value constrains nothing: Any.
+      // that declares none and has no default value constrains nothing: Any.
       case scada::AttributeId::ValueRank:
-        return scada::MakeReadResult(
-            ValueRankOf(variable_type->default_value(), kAny));
+        return scada::MakeReadResult(ValueRankOf(
+            variable_type->value_rank(), variable_type->default_value(), kAny));
       case scada::AttributeId::ArrayDimensions:
         return scada::MakeReadResult(
-            ArrayDimensionsOf(variable_type->default_value()));
+            ArrayDimensionsOf(ValueRankOf(variable_type->value_rank(),
+                                          variable_type->default_value(), kAny),
+                              variable_type->array_dimensions()));
     }
   }
 

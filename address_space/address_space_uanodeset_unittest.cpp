@@ -9,10 +9,13 @@
 
 #include "address_space/address_space_impl2.h"
 #include "address_space/address_space_util.h"
+#include "address_space/attribute_service_impl.h"
 #include "address_space/generic_node_factory.h"
 #include "address_space/node_utils.h"
 #include "address_space/type_definition.h"
+#include "address_space/variable.h"
 #include "common/node_state.h"
+#include "common/test/scoped_temp_dir.h"
 #include "model/data_items_node_ids.h"
 #include "model/devices_node_ids.h"
 #include "model/node_id_util.h"
@@ -22,6 +25,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -42,9 +46,17 @@ std::string Canonicalize(const NodeState& n) {
   std::string joined;
   for (const auto& r : refs)
     joined += r + ";";
+  // Only a node that declares a rank mentions it.
+  std::string rank;
+  if (n.attributes.value_rank) {
+    rank = std::format(" rank={}[", *n.attributes.value_rank);
+    for (const UInt32 length : n.attributes.array_dimensions)
+      rank += std::format("{};", length);
+    rank += "]";
+  }
   return std::format(
       "class={} browse={}:{} typedef={} parent={} parentRef={} supertype={} "
-      "dataType={} value={} refs=[{}]",
+      "dataType={}{} value={} refs=[{}]",
       static_cast<int>(n.node_class),
       n.attributes.browse_name.namespace_index(),
       std::string{n.attributes.browse_name.name()},
@@ -52,7 +64,7 @@ std::string Canonicalize(const NodeState& n) {
       NodeIdToScadaString(n.parent_id),
       NodeIdToScadaString(n.reference_type_id),
       NodeIdToScadaString(n.supertype_id),
-      NodeIdToScadaString(n.attributes.data_type),
+      NodeIdToScadaString(n.attributes.data_type), rank,
       n.attributes.value ? "set" : "none", joined);
 }
 
@@ -169,6 +181,110 @@ TEST(ScadaAddressSpace, AnInstancesDeclaredPropertyValueWins) {
       "SECURITY.ConfigurationTransfer!ClientProcessingTimeout")));
   ASSERT_TRUE(timeout);
   EXPECT_EQ(timeout->GetValue().value, Variant{60000.0});
+}
+
+// The Server object's array Properties hold a placeholder -- their values are
+// served live -- so only the declared rank says that they are arrays. OPC UA
+// Part 3 §5.6.2 Variable NodeClass,
+// https://reference.opcfoundation.org/Core/Part3/v105/docs/5.6.2; the
+// Properties are Part 5 §6.3.1 ServerType,
+// https://reference.opcfoundation.org/Core/Part5/v105/docs/6.3.1
+TEST(ScadaAddressSpace, LiveServedArraysDeclareTheirRank) {
+  AddressSpaceImpl2 space;
+  GenericNodeFactory factory{space};
+  ASSERT_TRUE(LoadStaticAddressSpace(GetScadaStaticNodesetSourcePaths(), space,
+                                     factory));
+  SyncAttributeServiceImpl attribute_service{
+      AttributeServiceImplContext{space}};
+
+  const NumericId kArrays[] = {
+      2254,   // Server.ServerArray
+      2255,   // Server.NamespaceArray
+      2269,   // ServerCapabilities.ServerProfileArray
+      2271,   // ServerCapabilities.LocaleIdArray
+      11314,  // ServerRedundancy.ServerUriArray
+      24301,  // UserManagement.Users
+  };
+  for (const NumericId id : kArrays) {
+    const std::vector<ReadValueId> inputs{
+        {.node_id = NodeId{id, 0}, .attribute_id = AttributeId::ValueRank},
+        {.node_id = NodeId{id, 0},
+         .attribute_id = AttributeId::ArrayDimensions},
+        {.node_id = NodeId{id, 0}, .attribute_id = AttributeId::Value}};
+    const auto results = attribute_service.Read(ServiceContext{}, inputs);
+    ASSERT_EQ(results.size(), 3u);
+    EXPECT_EQ(results[0].value, Variant{Int32{1}}) << id;
+    EXPECT_EQ(results[1].value, (Variant{std::vector<UInt32>{0}})) << id;
+    // Not an empty array, which would shadow the live value.
+    EXPECT_TRUE(results[2].value.is_null()) << id;
+  }
+}
+
+// Loads a UANodeSet2 document that declares one Variable with `attributes` on
+// top of the static model, and returns the load's status.
+Status LoadVariableDeclaring(std::string_view attributes,
+                             AddressSpaceImpl2& space) {
+  const ScopedTempDir temp_dir;
+  const std::filesystem::path path = temp_dir.path() / "declared.xml";
+  std::ofstream{path} << std::format(
+      R"(<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <UAVariable NodeId="i=70001" BrowseName="Declared" DataType="i=12" {}>
+    <DisplayName>Declared</DisplayName>
+    <References>
+      <Reference ReferenceType="i=40">i=68</Reference>
+      <Reference ReferenceType="i=46" IsForward="false">i=2253</Reference>
+    </References>
+  </UAVariable>
+</UANodeSet>)",
+      attributes);
+
+  GenericNodeFactory factory{space};
+  std::vector<std::filesystem::path> paths = GetScadaStaticNodesetSourcePaths();
+  paths.push_back(path);
+  return LoadStaticNodesets(paths, space, factory);
+}
+
+TEST(ScadaAddressSpace, ReadsTheUANodeSetValueRankAttributes) {
+  AddressSpaceImpl2 space;
+  ASSERT_TRUE(
+      LoadVariableDeclaring(R"(ValueRank="2" ArrayDimensions="3,0")", space));
+  const Variable* variable = AsVariable(space.GetNode(NodeId{70001, 0}));
+  ASSERT_TRUE(variable);
+  EXPECT_EQ(variable->value_rank(), 2);
+  EXPECT_EQ(variable->array_dimensions(), (std::vector<UInt32>{3, 0}));
+}
+
+// A declaration that contradicts itself is a defect in the model file, refused
+// like a value that does not decode.
+TEST(ScadaAddressSpace, RefusesAMalformedValueRank) {
+  for (const std::string_view attributes : {
+           R"(ValueRank="one")",
+           R"(ValueRank="-4")",
+           R"(ValueRank="1" ArrayDimensions="x")",
+           R"(ValueRank="1" ArrayDimensions="1,2")",
+           R"(ValueRank="-1" ArrayDimensions="0")",
+           R"(ArrayDimensions="0")",
+       }) {
+    AddressSpaceImpl2 space;
+    EXPECT_FALSE(LoadVariableDeclaring(attributes, space)) << attributes;
+  }
+}
+
+// SaveAddressSpaceXml writes the declared rank. Asserted on the text, since a
+// save of the whole model does not load back (it writes properties the type
+// does not declare without an id).
+TEST(ScadaAddressSpace, SavedXmlCarriesTheValueRank) {
+  AddressSpaceImpl2 space;
+  ASSERT_TRUE(
+      LoadVariableDeclaring(R"(ValueRank="2" ArrayDimensions="3,0")", space));
+  const ScopedTempDir temp_dir;
+  const std::filesystem::path path = temp_dir.path() / "saved.xml";
+  ASSERT_TRUE(SaveAddressSpaceXml(path, space));
+
+  std::ifstream in{path};
+  const std::string text{std::istreambuf_iterator<char>{in}, {}};
+  EXPECT_NE(text.find(R"(valueRank="2" arrayDimensions="3,0")"),
+            std::string::npos);
 }
 
 // Every enumeration a property editor offers as a dropdown carries its choices

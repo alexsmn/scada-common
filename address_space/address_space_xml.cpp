@@ -476,6 +476,67 @@ Status ReadVariant(pugi::xml_node xml_node, Variant& value) {
   return OkStatus();
 }
 
+// Reads the ValueRank and ArrayDimensions a <Node> or <UAVariable>/
+// <UAVariableType> element declares, under the given attribute names, into
+// `attributes`. An absent ValueRank stays unset rather than becoming the
+// UANodeSet schema's default Scalar, so the attribute service can still derive
+// it from the value; the vendor nodesets omit it. Refuses text that does not
+// parse, a rank below ScalarOrOneDimension (-3), and dimensions whose count is
+// not the rank. The dimensions are a comma-separated list, as the UANodeSet
+// schema's ArrayDimensions type has them,
+// https://github.com/OPCFoundation/UA-Nodeset/blob/latest/Schema/UANodeSet.xsd;
+// the ranks are OPC UA Part 3 §5.6.2 Variable NodeClass,
+// https://reference.opcfoundation.org/Core/Part3/v105/docs/5.6.2
+Status ReadValueRank(pugi::xml_node xml_node,
+                     const char* value_rank_name,
+                     const char* array_dimensions_name,
+                     NodeAttributes& attributes) {
+  constexpr Int32 kScalarOrOneDimension = -3;
+
+  if (auto value_rank = xml_node.attribute(value_rank_name)) {
+    attributes.value_rank = ParseInteger<Int32>(value_rank.as_string());
+    if (!attributes.value_rank ||
+        *attributes.value_rank < kScalarOrOneDimension) {
+      return StatusCode::Bad_CantParseString;
+    }
+  }
+
+  const std::string_view text =
+      xml_node.attribute(array_dimensions_name).as_string();
+  if (text.empty()) {
+    return OkStatus();
+  }
+  for (auto part : text | std::views::split(',')) {
+    const auto length =
+        ParseInteger<UInt32>(std::string_view{part.begin(), part.end()});
+    if (!length) {
+      return StatusCode::Bad_CantParseString;
+    }
+    attributes.array_dimensions.push_back(*length);
+  }
+  if (!attributes.value_rank || *attributes.value_rank <= 0 ||
+      attributes.array_dimensions.size() !=
+          static_cast<size_t>(*attributes.value_rank)) {
+    return StatusCode::Bad_CantParseString;
+  }
+  return OkStatus();
+}
+
+// Writes what ReadValueRank reads back, in the repo-owned format's names.
+void WriteValueRank(pugi::xml_node xml_node, const NodeAttributes& attributes) {
+  if (!attributes.value_rank) {
+    return;
+  }
+  xml_node.append_attribute("valueRank").set_value(*attributes.value_rank);
+  std::string dimensions;
+  for (UInt32 length : attributes.array_dimensions) {
+    dimensions += std::format("{}{}", dimensions.empty() ? "" : ",", length);
+  }
+  if (!dimensions.empty()) {
+    xml_node.append_attribute("arrayDimensions").set_value(dimensions.c_str());
+  }
+}
+
 Status WriteNodeState(pugi::xml_node parent, const NodeState& node_state) {
   auto node = parent.append_child(kNodeTag);
   node.append_attribute("id").set_value(
@@ -497,6 +558,7 @@ Status WriteNodeState(pugi::xml_node parent, const NodeState& node_state) {
         .set_value(ToUtf8(node_state.attributes.inverse_name).c_str());
   }
   SetNodeIdAttribute(node, "dataType", node_state.attributes.data_type);
+  WriteValueRank(node, node_state.attributes);
   if (node_state.attributes.value) {
     auto status = WriteVariant(node.append_child("AttributeValue"),
                                *node_state.attributes.value);
@@ -552,6 +614,11 @@ Status ReadNodeState(pugi::xml_node node, NodeState& node_state) {
       FromUtf8(node.attribute("inverseName").as_string());
   node_state.attributes.data_type =
       ParseNodeId(node.attribute("dataType").as_string());
+  if (auto status = ReadValueRank(node, "valueRank", "arrayDimensions",
+                                  node_state.attributes);
+      !status) {
+    return status;
+  }
 
   if (auto value_node = node.child("AttributeValue")) {
     Variant value;
@@ -688,10 +755,15 @@ Status ApplyNodeStates(std::vector<NodeState> node_states,
       // A document that also declares one of them states the instance's own
       // value, which must win over that default -- the configuration transfer
       // object's ClientProcessingTimeout read null until it did.
-      if (node_state.attributes.value.has_value()) {
-        if (auto* variable = AsVariable(existing)) {
+      // The same goes for a value rank it declares.
+      if (auto* variable = AsVariable(existing)) {
+        if (node_state.attributes.value.has_value()) {
           variable->SetValue(DataValue{
               *node_state.attributes.value, {}, kNullTime, kNullTime});
+        }
+        if (node_state.attributes.value_rank.has_value()) {
+          variable->SetValueRank(node_state.attributes.value_rank,
+                                 node_state.attributes.array_dimensions);
         }
       }
       continue;
@@ -819,6 +891,11 @@ Status ReadUaNodeState(pugi::xml_node node,
       return StatusCode::Bad_WrongNodeId;
     }
     node_state.attributes.data_type = *data_type_id;
+  }
+  if (auto status = ReadValueRank(node, "ValueRank", "ArrayDimensions",
+                                  node_state.attributes);
+      !status) {
+    return status;
   }
   // A value that does not decode is a defect in the model file, and is
   // refused rather than dropped: the node would otherwise load with no value

@@ -1,7 +1,8 @@
 # Migrating the model nodesets to OPC UA UANodeSet2
 
 - **Status:** Implemented (design record) — all phases (0–6) done.
-- **Last verified against code:** 2026-09-26
+- **Last verified against code:** 2026-12-22, the ValueRank declaration only;
+  the rest on 2026-09-26
 - **Owns:** the model nodeset format, its invariants (frozen ids, SCADA at
   namespace index 7), the loader/generator contract, and the per-domain split.
 
@@ -74,9 +75,18 @@ parser and a converter.
 | `codeNs="…"` (ours) | no standard equivalent → codegen sidecar (see Generator) |
 | `parent`+`parentReference`, `supertype`, `typeDefinition`, `<Reference …>` | `<References><Reference ReferenceType="<alias>" IsForward="true|false">ns=…;i=…</Reference>…</References>` (deduped union) |
 | `dataType="NS0.1"` | `<UAVariable DataType="Boolean">` (attribute) |
+| `valueRank="1"` `arrayDimensions="0"` | `<UAVariable ValueRank="1" ArrayDimensions="0">` (attributes; see below) |
 | `<AttributeValue type="Bool">true</AttributeValue>` | `<Value><uax:Boolean>true</uax:Boolean></Value>` |
 | — | `<Aliases>`: numeric ref-type/datatype ids → names (HasSubtype=i=45, …) |
 | — | `<Models><Model ModelUri Version PublicationDate><RequiredModel …/></Model></Models>` |
+
+**A Variable whose value is served live must declare its rank when it is an
+array.** Its node holds an `Empty` placeholder, so nothing else says so, and an
+empty-array placeholder would shadow the live value. Both loaders read the
+declaration (`ReadValueRank` in `common/address_space/address_space_xml.cpp`)
+and refuse one that contradicts itself. An absent one is not read as the
+UANodeSet schema's default of -1 (Scalar): the attribute service then derives
+the rank from the node's value.
 
 Reference emission convention (matches published nodesets): `HasTypeDefinition`
 forward; the inverse hierarchical reference to the parent (`HasComponent` /

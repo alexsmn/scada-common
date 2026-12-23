@@ -69,6 +69,20 @@ class VariableType : public TypeDefinition {
     default_value_ = std::move(value);
   }
 
+  // The ValueRank and ArrayDimensions the model declares for this type, for a
+  // value that does not show them; unset and empty when it declares none.
+  // OPC UA Part 3 §5.6.5 VariableType NodeClass,
+  // https://reference.opcfoundation.org/Core/Part3/v105/docs/5.6.5
+  std::optional<Int32> value_rank() const { return value_rank_; }
+  const std::vector<UInt32>& array_dimensions() const SCADA_LIFETIME_BOUND {
+    return array_dimensions_;
+  }
+  void SetValueRank(std::optional<Int32> value_rank,
+                    std::vector<UInt32> array_dimensions) {
+    value_rank_ = value_rank;
+    array_dimensions_ = std::move(array_dimensions);
+  }
+
   // TypeDefinition
   virtual NodeClass GetNodeClass() const override {
     return NodeClass::VariableType;
@@ -77,6 +91,8 @@ class VariableType : public TypeDefinition {
  private:
   const DataType& data_type_;
   Variant default_value_;
+  std::optional<Int32> value_rank_;
+  std::vector<UInt32> array_dimensions_;
 };
 
 class ReferenceType : public TypeDefinition {

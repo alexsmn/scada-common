@@ -57,7 +57,10 @@ std::pair<scada::Status, scada::Node*> GenericNodeFactory::CreateNodeHelper(
     if (!data_type)
       return {scada::StatusCode::Bad_WrongTypeId, nullptr};
 
-    node = std::make_unique<scada::GenericVariable>(*data_type);
+    auto variable = std::make_unique<scada::GenericVariable>(*data_type);
+    variable->SetValueRank(node_state.attributes.value_rank,
+                           node_state.attributes.array_dimensions);
+    node = std::move(variable);
 
   } else if (node_state.node_class == scada::NodeClass::ObjectType) {
     // A stray type definition on a type node is ignored.
@@ -69,7 +72,10 @@ std::pair<scada::Status, scada::Node*> GenericNodeFactory::CreateNodeHelper(
     if (!data_type)
       return {scada::StatusCode::Bad_WrongTypeId, nullptr};
 
-    node = std::make_unique<scada::VariableType>(*data_type);
+    auto variable_type = std::make_unique<scada::VariableType>(*data_type);
+    variable_type->SetValueRank(node_state.attributes.value_rank,
+                                node_state.attributes.array_dimensions);
+    node = std::move(variable_type);
 
   } else if (node_state.node_class == scada::NodeClass::ReferenceType) {
     node = std::make_unique<scada::ReferenceType>();

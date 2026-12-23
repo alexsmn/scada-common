@@ -37,10 +37,13 @@ scada::Status CreateMissingProperties(
         auto [status, prop] = node_factory.CreateNode(scada::NodeState{
             std::move(prop_id), scada::NodeClass::Variable,
             scada::id::PropertyType, node_id, scada::id::HasProperty,
-            scada::NodeAttributes{.browse_name = prop_decl.GetBrowseName(),
-                                  .display_name = prop_decl.GetDisplayName(),
-                                  .data_type = prop_decl.GetDataType().id(),
-                                  .value = prop_decl.GetValue().value}});
+            scada::NodeAttributes{
+                .browse_name = prop_decl.GetBrowseName(),
+                .display_name = prop_decl.GetDisplayName(),
+                .data_type = prop_decl.GetDataType().id(),
+                .value_rank = prop_decl.value_rank(),
+                .array_dimensions = prop_decl.array_dimensions(),
+                .value = prop_decl.GetValue().value}});
         if (!status)
           return status;
       }
@@ -85,9 +88,11 @@ scada::Status CreateMissingChildren(
       scada::NodeAttributes attributes{
           .browse_name = browse_name,
           .display_name = component_node->GetDisplayName()};
-      // Only a Variable carries a data type and a value.
+      // Only a Variable carries a data type, a value rank and a value.
       if (const auto* variable_decl = scada::AsVariable(component_node)) {
         attributes.data_type = variable_decl->GetDataType().id();
+        attributes.value_rank = variable_decl->value_rank();
+        attributes.array_dimensions = variable_decl->array_dimensions();
         attributes.value = variable_decl->GetValue().value;
       }
 

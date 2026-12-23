@@ -129,6 +129,61 @@ TEST(AttributeServiceImpl, ValueRankAndArrayDimensionsFollowTheValue) {
             (scada::Variant{std::vector<scada::UInt32>{0}}));
 }
 
+// A node whose value is served live holds no value of its own, so the ValueRank
+// it declares is what it answers. OPC UA Part 3 §5.6.2 Variable NodeClass,
+// https://reference.opcfoundation.org/Core/Part3/v105/docs/5.6.2
+TEST(AttributeServiceImpl, DeclaredValueRankWinsOverAPlaceholderValue) {
+  TestAddressSpace address_space;
+  const auto create = [&](scada::NumericId id, std::string_view name,
+                          scada::Int32 value_rank,
+                          std::vector<scada::UInt32> array_dimensions) {
+    const scada::NodeId node_id{id, TestAddressSpace::kNamespaceIndex};
+    address_space.CreateNode(
+        {.node_id = node_id,
+         .node_class = scada::NodeClass::Variable,
+         .type_definition_id = scada::id::BaseVariableType,
+         .parent_id = address_space.kTestNode1Id,
+         .reference_type_id = scada::id::HasComponent,
+         .attributes = scada::NodeAttributes{
+             .browse_name = std::string{name},
+             .display_name = u"Placeholder",
+             .value_rank = value_rank,
+             .array_dimensions = std::move(array_dimensions),
+             .value = scada::Variant{}}});
+    return node_id;
+  };
+  const auto read = [&](const scada::NodeId& node_id,
+                        scada::AttributeId attribute_id) {
+    const std::vector<scada::ReadValueId> inputs{
+        {.node_id = node_id, .attribute_id = attribute_id}};
+    return address_space.sync_attribute_service_impl
+        .Read(scada::ServiceContext{}, inputs)
+        .at(0)
+        .value;
+  };
+
+  const auto bounded = create(701, "Bounded", 1, {346});
+  EXPECT_EQ(read(bounded, scada::AttributeId::ValueRank),
+            scada::Variant{scada::Int32{1}});
+  EXPECT_EQ(read(bounded, scada::AttributeId::ArrayDimensions),
+            (scada::Variant{std::vector<scada::UInt32>{346}}));
+  // The declaration does not invent a value.
+  EXPECT_TRUE(read(bounded, scada::AttributeId::Value).is_null());
+
+  // Dimensions left undeclared are one unknown maximum per dimension.
+  const auto matrix = create(702, "Matrix", 2, {});
+  EXPECT_EQ(read(matrix, scada::AttributeId::ValueRank),
+            scada::Variant{scada::Int32{2}});
+  EXPECT_EQ(read(matrix, scada::AttributeId::ArrayDimensions),
+            (scada::Variant{std::vector<scada::UInt32>{0, 0}}));
+
+  // Any (-2) is not an array declaration.
+  const auto any = create(703, "Any", -2, {});
+  EXPECT_EQ(read(any, scada::AttributeId::ValueRank),
+            scada::Variant{scada::Int32{-2}});
+  EXPECT_TRUE(read(any, scada::AttributeId::ArrayDimensions).is_null());
+}
+
 TEST(AttributeServiceImpl, UserAccessLevelIsBoundedByNodeAccessLevel) {
   TestAddressSpace address_space;
 

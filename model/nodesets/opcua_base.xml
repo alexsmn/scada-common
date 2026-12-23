@@ -96,11 +96,11 @@
        below are served at read time by StandardIoManager (see
        server/modules/core/standard_io_manager.cpp); the AttributeValue here is
        a structural placeholder. -->
-  <Node id="NS0.2254" class="Variable" typeDefinition="NS0.68" parent="NS0.2253" parentReference="NS0.46" browseName="ServerArray" displayName="ServerArray" dataType="NS0.12">
+  <Node id="NS0.2254" class="Variable" typeDefinition="NS0.68" parent="NS0.2253" parentReference="NS0.46" browseName="ServerArray" displayName="ServerArray" dataType="NS0.12" valueRank="1" arrayDimensions="0">
     <AttributeValue type="Empty" />
     <Reference type="NS0.40" forward="true" target="NS0.68" targetClass="VariableType" />
   </Node>
-  <Node id="NS0.2255" class="Variable" typeDefinition="NS0.68" parent="NS0.2253" parentReference="NS0.46" browseName="NamespaceArray" displayName="NamespaceArray" dataType="NS0.12">
+  <Node id="NS0.2255" class="Variable" typeDefinition="NS0.68" parent="NS0.2253" parentReference="NS0.46" browseName="NamespaceArray" displayName="NamespaceArray" dataType="NS0.12" valueRank="1" arrayDimensions="0">
     <AttributeValue type="Empty" />
     <Reference type="NS0.40" forward="true" target="NS0.68" targetClass="VariableType" />
   </Node>
@@ -136,7 +136,7 @@
     <AttributeValue type="Empty" />
     <Reference type="NS0.40" forward="true" target="NS0.68" targetClass="VariableType" />
   </Node>
-  <Node id="NS0.11314" class="Variable" typeDefinition="NS0.68" parent="NS0.2034" parentReference="NS0.46" browseName="ServerUriArray" displayName="ServerUriArray" dataType="NS0.12">
+  <Node id="NS0.11314" class="Variable" typeDefinition="NS0.68" parent="NS0.2034" parentReference="NS0.46" browseName="ServerUriArray" displayName="ServerUriArray" dataType="NS0.12" valueRank="1" arrayDimensions="0">
     <AttributeValue type="Empty" />
     <Reference type="NS0.40" forward="true" target="NS0.68" targetClass="VariableType" />
   </Node>
@@ -147,11 +147,11 @@
   <Node id="NS0.2268" class="Object" typeDefinition="NS0.58" parent="NS0.2253" parentReference="NS0.47" browseName="ServerCapabilities" displayName="ServerCapabilities">
     <Reference type="NS0.40" forward="true" target="NS0.58" targetClass="ObjectType" />
   </Node>
-  <Node id="NS0.2269" class="Variable" typeDefinition="NS0.68" parent="NS0.2268" parentReference="NS0.46" browseName="ServerProfileArray" displayName="ServerProfileArray" dataType="NS0.12">
+  <Node id="NS0.2269" class="Variable" typeDefinition="NS0.68" parent="NS0.2268" parentReference="NS0.46" browseName="ServerProfileArray" displayName="ServerProfileArray" dataType="NS0.12" valueRank="1" arrayDimensions="0">
     <AttributeValue type="Empty" />
     <Reference type="NS0.40" forward="true" target="NS0.68" targetClass="VariableType" />
   </Node>
-  <Node id="NS0.2271" class="Variable" typeDefinition="NS0.68" parent="NS0.2268" parentReference="NS0.46" browseName="LocaleIdArray" displayName="LocaleIdArray" dataType="NS0.12">
+  <Node id="NS0.2271" class="Variable" typeDefinition="NS0.68" parent="NS0.2268" parentReference="NS0.46" browseName="LocaleIdArray" displayName="LocaleIdArray" dataType="NS0.12" valueRank="1" arrayDimensions="0">
     <AttributeValue type="Empty" />
     <Reference type="NS0.40" forward="true" target="NS0.68" targetClass="VariableType" />
   </Node>
@@ -268,7 +268,7 @@
   <Node id="NS0.24290" class="Object" typeDefinition="NS0.24264" parent="NS0.12637" parentReference="NS0.47" browseName="UserManagement" displayName="UserManagement">
     <Reference type="NS0.40" forward="true" target="NS0.24264" targetClass="ObjectType" />
   </Node>
-  <Node id="NS0.24301" class="Variable" typeDefinition="NS0.68" parent="NS0.24290" parentReference="NS0.46" browseName="Users" displayName="Users" dataType="NS0.24281">
+  <Node id="NS0.24301" class="Variable" typeDefinition="NS0.68" parent="NS0.24290" parentReference="NS0.46" browseName="Users" displayName="Users" dataType="NS0.24281" valueRank="1" arrayDimensions="0">
     <AttributeValue type="Empty" />
     <Reference type="NS0.40" forward="true" target="NS0.68" targetClass="VariableType" />
   </Node>

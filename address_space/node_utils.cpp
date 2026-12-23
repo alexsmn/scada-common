@@ -563,6 +563,16 @@ NodeState MakeNodeState(const Node& node) {
 
   auto parent_ref = GetParentReference(node);
 
+  std::optional<Int32> value_rank;
+  std::vector<UInt32> array_dimensions;
+  if (const auto* variable = AsVariable(&node)) {
+    value_rank = variable->value_rank();
+    array_dimensions = variable->array_dimensions();
+  } else if (const auto* variable_type = AsVariableType(&node)) {
+    value_rank = variable_type->value_rank();
+    array_dimensions = variable_type->array_dimensions();
+  }
+
   return {.node_id = node.id(),
           .node_class = node.GetNodeClass(),
           .type_definition_id = GetTypeDefinitionId(node),
@@ -572,6 +582,8 @@ NodeState MakeNodeState(const Node& node) {
                          .display_name = node.GetDisplayName(),
                          .inverse_name = GetInverseName(node),
                          .data_type = GetDataTypeId(node),
+                         .value_rank = value_rank,
+                         .array_dimensions = std::move(array_dimensions),
                          .value = GetValue(node)},
           .properties = std::move(properties),
           .references = std::move(references),
