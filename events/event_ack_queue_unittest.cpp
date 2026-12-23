@@ -7,6 +7,14 @@
 #include "scada/method_service_mock.h"
 #include "scada/standard_node_ids.h"
 
+#include <boost/asio/redirect_error.hpp>
+#include <boost/asio/steady_timer.hpp>
+#include <boost/asio/use_awaitable.hpp>
+
+#include <chrono>
+#include <memory>
+#include <optional>
+
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
@@ -45,6 +53,17 @@ scada::CoStatusOr<scada::CallResult> RefuseWhenComplete(
     scada::base::AsyncCompletion answer) {
   co_await answer.Wait();
   co_return scada::StatusCode::Bad;
+}
+
+// Refuses once `gate` is cancelled, counting the answer in `answered`.
+scada::CoStatusOr<scada::CallResult> RefuseAfter(
+    boost::asio::steady_timer* gate,
+    int* answered) {
+  boost::system::error_code ec;
+  co_await gate->async_wait(
+      boost::asio::redirect_error(boost::asio::use_awaitable, ec));
+  ++*answered;
+  co_return scada::Status{scada::StatusCode::Bad_Disconnected};
 }
 
 MATCHER_P(ArgumentsContainEventIds, event_ids, "") {
@@ -371,4 +390,42 @@ TEST_F(EventAckQueueTest, ATaggedIdIsSentAsTheServersOwn) {
   EXPECT_TRUE(queue.IsAcking());
   queue.OnAcked(42 ^ kTag);
   EXPECT_FALSE(queue.IsAcking());
+}
+
+// A connection removed while its acknowledgements are unanswered takes the
+// queue with it; the late answers must not touch it.
+TEST_F(EventAckQueueTest, AnswersAfterTheQueueIsGoneAreIgnored) {
+  boost::asio::steady_timer gate{executor_, std::chrono::hours{1}};
+  int answered = 0;
+  EXPECT_CALL(method_service_, Call(_, _, _, _))
+      .Times(2)
+      .WillRepeatedly([&](auto, auto, auto, auto) {
+        return RefuseAfter(&gate, &answered);
+      });
+
+  int reported = 0;
+  auto queue = std::make_unique<EventAckQueue>(EventAckQueueContext{
+      .logger_ = std::make_shared<BoostLogger>(LOG_NAME("Test")),
+      .executor_ = executor_,
+      .method_service_ = method_service_,
+      .ack_failed_handler_ = [&](auto, const auto&) { ++reported; }});
+  queue->SetForeignAcknowledge(
+      [](scada::EventId id) -> std::optional<ForeignAckTarget> {
+        if (id == 7)
+          return std::nullopt;
+        return ForeignAckTarget{.condition_id = scada::NodeId{1, 40},
+                                .event_id = scada::ByteString{1}};
+      },
+      nullptr);
+  queue->OnChannelOpened(
+      scada::ServiceContext{}.with_user_id(scada::NodeId{scada::id::Server}));
+  queue->Ack(7);
+  queue->Ack(8);
+  DrainExecutor();
+
+  queue.reset();
+  gate.cancel();
+  DrainExecutor();
+  EXPECT_EQ(answered, 2);
+  EXPECT_EQ(reported, 0);
 }

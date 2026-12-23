@@ -236,7 +236,7 @@ Awaitable<std::vector<scada::Status>>
 ClientMonitoredItemSubscriptionAdapter::RemoveItems(
     std::span<const scada::MonitoredItemId> item_ids) {
   std::erase_if(refreshed_items_, [item_ids](const auto& item) {
-    return std::ranges::contains(item_ids, item.second);
+    return std::ranges::find(item_ids, item.second) != item_ids.end();
   });
   // MonitoredItemId is std::uint32_t on both sides.
   auto results = co_await inner_->RemoveItems(item_ids);

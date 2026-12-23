@@ -11,6 +11,7 @@
 #include "events/condition_folder.h"
 #include "events/event_ack_queue.h"
 #include "events/node_event_provider.h"
+#include "model/node_id_util.h"
 #include "scada/event_filter.h"
 #include "scada/legacy_monitored_item_adapter.h"
 #include "scada/service_context.h"
@@ -44,6 +45,12 @@ struct EventFetcherContext {
   // inverse, so a server id with bits set where the tag has them still round
   // trips. 0 for a client with one server.
   scada::EventId event_id_tag_ = 0;
+  // The connection's namespace URI for a local index
+  // (DataServices::namespace_uri_for_index_), which tells a third-party
+  // server's Condition behind our proxy from ours: a connection besides the
+  // primary has our namespaces at indexes of its own too. Empty for a backend
+  // without URIs.
+  scada::NamespaceUriForIndex namespace_uri_for_index_ = {};
 };
 
 // Fetches and provides the current events — unacknowledged ones, and
@@ -99,8 +106,10 @@ class EventFetcher : public NodeEventProvider, private EventFetcherContext {
   scada::Event PrepareForeignCondition(scada::Event event);
   // Whether `event` is a third-party server's Condition: any Condition of a
   // third-party server, and on ours one whose ConditionId is in none of our
-  // namespaces, which a proxy forwards from a third-party server behind it.
-  // The web client draws the same line (acknowledgeAlarms,
+  // namespaces (by URI; an index of the model's own needs none, and any other
+  // whose URI is unknown is taken as third-party), which a proxy forwards from
+  // a third-party server behind it. The web client draws the same line
+  // (acknowledgeAlarms,
   // web/packages/ua-react/src/services/acknowledge-alarms.ts).
   bool IsForeignCondition(const scada::Event& event) const;
   // Whether the live subscription asked for ActiveState/Id: always on our

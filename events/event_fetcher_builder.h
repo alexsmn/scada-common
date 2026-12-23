@@ -3,6 +3,7 @@
 #include "base/any_executor.h"
 #include "base/boost_log.h"
 #include "events/event_ack_queue.h"
+#include "model/node_id_util.h"
 #include "scada/data_services.h"
 #include "scada/services.h"
 
@@ -32,6 +33,8 @@ struct EventFetcherBuilder {
   // EventFetcherContext::event_id_tag_: nonzero for every server but one of
   // a client that merges several servers' alarms.
   scada::EventId event_id_tag_ = 0;
+  // EventFetcherContext::namespace_uri_for_index_.
+  scada::NamespaceUriForIndex namespace_uri_for_index_ = {};
 };
 
 struct CoroutineEventFetcherBuilder {
@@ -48,4 +51,6 @@ struct CoroutineEventFetcherBuilder {
 
   // Optional: told when the Server refuses an acknowledgement.
   EventAckFailedHandler ack_failed_handler_ = {};
+  // EventFetcherContext::namespace_uri_for_index_.
+  scada::NamespaceUriForIndex namespace_uri_for_index_ = {};
 };

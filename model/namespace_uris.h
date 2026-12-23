@@ -34,6 +34,11 @@ std::vector<std::string> GetCanonicalNamespaceUris();
 inline constexpr std::string_view kScadaNamespaceUri =
     "http://telecontrol.ru/opcua/scada";
 
+// What every namespace our servers publish begins with: the SCADA one, the
+// per-type ones of the configuration rows, and a tenant's.
+inline constexpr std::string_view kOwnNamespaceUriPrefix =
+    "http://telecontrol.ru/opcua/";
+
 // Whose server a session is connected to.
 enum class ServerKind {
   // A Telecontrol SCADA server (any tier, any version): it publishes

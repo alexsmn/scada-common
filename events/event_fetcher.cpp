@@ -8,6 +8,7 @@
 #include "events/event_observer.h"
 #include "events/event_storage.h"
 #include "model/devices_node_ids.h"
+#include "model/namespace_uris.h"
 #include "model/namespaces.h"
 #include "scada/event_filter.h"
 #include "scada/event_id_codec.h"
@@ -20,6 +21,7 @@
 
 #include <optional>
 #include <ranges>
+#include <string>
 #include <string_view>
 
 #include "base/debug_util.h"
@@ -164,9 +166,16 @@ void EventFetcher::OnEventNotification(scada::Status status, std::any event) {
 }
 
 bool EventFetcher::IsForeignCondition(const scada::Event& event) const {
-  return !event.condition_id.is_null() &&
-         (foreign_server_ ||
-          event.condition_id.namespace_index() >= scada::NamespaceIndexes::END);
+  if (event.condition_id.is_null())
+    return false;
+  if (foreign_server_)
+    return true;
+  const scada::NamespaceIndex index = event.condition_id.namespace_index();
+  if (index < scada::NamespaceIndexes::END)
+    return false;
+  const std::optional<std::string> uri =
+      namespace_uri_for_index_ ? namespace_uri_for_index_(index) : std::nullopt;
+  return !uri || !uri->starts_with(scada::model::kOwnNamespaceUriPrefix);
 }
 
 scada::Event EventFetcher::PrepareForeignCondition(scada::Event event) {
@@ -278,6 +287,9 @@ void EventFetcher::SetSeverityMin(scada::EventSeverity severity) {
   event_storage_.Clear();
   condition_folder_.Clear();
 
+  // A third-party server's standing Conditions come only with the refresh a new
+  // event item asks for; the history read returns ours.
+  Subscribe(subscribed_fields_);
   Update();
 }
 
@@ -369,9 +381,13 @@ void EventFetcher::Update() {
   if (foreign_server_)
     return;
 
+  // Not given the token: CoSpawn would hold it until the coroutine ends, and
+  // canceled() below would never be true.
   CoSpawn(
-      executor_, cancelation_,
+      executor_,
       [this, cancelation = cancelation_.ref()]() mutable -> Awaitable<void> {
+        if (cancelation.canceled())
+          co_return;
         auto result = co_await history_service_.HistoryReadEvents(
             scada::ServiceContext{}, scada::id::Server, {}, {},
             scada::EventFilter{scada::EventFilter::UNACKED |

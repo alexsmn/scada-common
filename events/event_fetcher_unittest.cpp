@@ -17,6 +17,7 @@
 #include "scada/status.h"
 #include "scada/test/test_monitored_item.h"
 
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -24,6 +25,7 @@
 #include <chrono>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -127,7 +129,9 @@ struct TestContext {
   // is established. `EventFetcher` subscribes lazily through the real
   // `CreateSubscription` path on the executor, so a drain is needed before the
   // fake item exists.
-  void StartFetcher(EventObserver& observer, bool foreign_server = false) {
+  void StartFetcher(EventObserver& observer,
+                    bool foreign_server = false,
+                    scada::NamespaceUriForIndex uri_for_index = {}) {
     fetcher.emplace(EventFetcherContext{
         .executor_ = executor,
         .monitored_item_service_ = monitored_item_service,
@@ -135,7 +139,8 @@ struct TestContext {
         .logger_ = std::make_shared<BoostLogger>(LOG_NAME("Test")),
         .event_storage_ = event_storage,
         .event_ack_queue_ = ack_queue,
-        .foreign_server_ = foreign_server});
+        .foreign_server_ = foreign_server,
+        .namespace_uri_for_index_ = std::move(uri_for_index)});
     fetcher->AddObserver(observer);
     Drain(executor);
   }
@@ -468,6 +473,60 @@ TEST(EventFetcherTest, AForeignConditionBehindOurServerIsAcknowledgedOnItself) {
   ASSERT_NE(own_call, context.method_service.calls.end());
   EXPECT_EQ(own_call->arguments[0],
             scada::Variant{std::vector<scada::EventId>{2001}});
+}
+
+// A second server of ours has our namespaces at local indexes of its own, past
+// the model's: its alarms are still ours, told by the namespace URI, and go to
+// the batch call. Only the third-party one beside it is called on itself.
+TEST(EventFetcherTest, ASecondServersOwnConditionIsAcknowledgedInTheBatch) {
+  constexpr scada::NamespaceIndex kOwnIndex = scada::NamespaceIndexes::END + 5;
+  TestContext context;
+  TestEventObserver observer;
+  context.StartFetcher(
+      observer, /*foreign_server=*/false,
+      [](scada::NamespaceIndex index) -> std::optional<std::string> {
+        return index == kOwnIndex
+                   ? "http://telecontrol.ru/opcua/data_items/AnalogItemType"
+                   : "urn:vendor:plc";
+      });
+
+  scada::Event own_alarm = MakeEvent(2001, scada::NodeId{1, kOwnIndex});
+  own_alarm.condition_id = scada::NodeId{1, kOwnIndex};
+  own_alarm.active = true;
+  context.system_events_item().NotifyEvent(std::any{own_alarm});
+  const scada::NodeId foreign{7, kOwnIndex + 1};
+  context.system_events_item().NotifyEvent(
+      std::any{MakeConditionEvent(1001, foreign, false)});
+  Drain(context.executor);
+  context.fetcher->AcknowledgeAllEvents();
+  Drain(context.executor);
+
+  std::vector<scada::NodeId> called;
+  for (const auto& call : context.method_service.calls)
+    called.push_back(call.node_id);
+  EXPECT_THAT(called, testing::UnorderedElementsAre(
+                          scada::NodeId{scada::id::Server}, foreign));
+}
+
+// Changing the severity threshold empties the list. The standing alarms of a
+// third-party server, connected directly or behind our proxy, come back with
+// the refresh of a new event item; no history read returns them.
+TEST(EventFetcherTest, ChangingTheSeverityAsksForTheConditionsAgain) {
+  for (bool foreign_server : {false, true}) {
+    SCOPED_TRACE(foreign_server);
+    TestContext context;
+    TestEventObserver observer;
+    context.StartFetcher(observer, foreign_server);
+
+    context.fetcher->SetSeverityMin(scada::kSeverityCritical);
+    Drain(context.executor);
+
+    const scada::EventFilter& first = SubscribedFilter(context, 0);
+    const scada::EventFilter& again = SubscribedFilter(context, 1);
+    EXPECT_TRUE(again.refresh_conditions);
+    EXPECT_EQ(again.of_type, first.of_type);
+    EXPECT_EQ(again.fields, first.fields);
+  }
 }
 
 // A third-party Condition's acknowledged notification settles the ones before

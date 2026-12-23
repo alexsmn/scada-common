@@ -78,11 +78,13 @@ struct EventFetcherHolder : EventFetcherHolderBase {
                                std::move(builder.logger_)},
         services_{executor_, builder},
         ack_failed_handler_{std::move(builder.ack_failed_handler_)},
-        event_id_tag_{builder.event_id_tag_} {}
+        event_id_tag_{builder.event_id_tag_},
+        namespace_uri_for_index_{std::move(builder.namespace_uri_for_index_)} {}
 
   EventFetcherServices services_;
   EventAckFailedHandler ack_failed_handler_;
   scada::EventId event_id_tag_ = 0;
+  scada::NamespaceUriForIndex namespace_uri_for_index_;
 
   EventAckQueue event_ack_queue_{EventAckQueueContext{
       .logger_ = nested_logger_,
@@ -101,7 +103,8 @@ struct EventFetcherHolder : EventFetcherHolderBase {
       // Decided at sign-in (backlog 1054); in the Qt client the session is a
       // ServerKindSessionService, which says "ours" until told otherwise.
       .foreign_server_ = !services_.session_service_->IsScada(),
-      .event_id_tag_ = event_id_tag_}};
+      .event_id_tag_ = event_id_tag_,
+      .namespace_uri_for_index_ = std::move(namespace_uri_for_index_)}};
 
   SessionProxyNotifier<EventFetcher> event_fetcher_notifier_{
       event_fetcher_, *services_.session_service_};
@@ -126,6 +129,7 @@ std::shared_ptr<EventFetcher> CoroutineEventFetcherBuilder::Build() {
       .executor_ = std::move(executor_),
       .logger_ = std::move(logger_),
       .data_services_ = internal::MakeDataServices(*this),
-      .ack_failed_handler_ = std::move(ack_failed_handler_)}
+      .ack_failed_handler_ = std::move(ack_failed_handler_),
+      .namespace_uri_for_index_ = std::move(namespace_uri_for_index_)}
       .Build();
 }
