@@ -126,7 +126,6 @@ using scada::RefNode;
 // address_space_xml.h
 using scada::LoadAddressSpaceXml;
 using scada::LoadStaticAddressSpace;
-using scada::SaveAddressSpaceXml;
 
 }  // namespace scada
 

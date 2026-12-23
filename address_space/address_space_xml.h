@@ -5,10 +5,6 @@
 #include <filesystem>
 #include <span>
 
-namespace scada {
-class AddressSpace;
-}  // namespace scada
-
 class MutableAddressSpace;
 class NodeFactory;
 
@@ -46,9 +42,5 @@ Status LoadStaticUANodeSet(std::span<const std::filesystem::path> paths,
 Status LoadStaticNodesets(std::span<const std::filesystem::path> paths,
                           MutableAddressSpace& address_space,
                           NodeFactory& node_factory);
-
-// Saves all reachable nodes from `address_space` to the static XML format.
-Status SaveAddressSpaceXml(const std::filesystem::path& path,
-                           const AddressSpace& address_space);
 
 }  // namespace scada

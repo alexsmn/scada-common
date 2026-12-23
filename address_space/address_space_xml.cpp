@@ -1,6 +1,5 @@
 #include "address_space/address_space_xml.h"
 
-#include "address_space/address_space_impl.h"
 #include "address_space/address_space_util.h"
 #include "address_space/mutable_address_space.h"
 #include "address_space/node_factory.h"
@@ -18,14 +17,12 @@
 #include <pugixml.hpp>
 
 #include <algorithm>
-#include <array>
 #include <charconv>
 #include <filesystem>
 #include <format>
 #include <optional>
 #include <ranges>
 #include <string>
-#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
@@ -38,35 +35,8 @@ constexpr char kReferenceTag[] = "Reference";
 constexpr char kPropertyTag[] = "Property";
 constexpr char kValueTag[] = "Value";
 
-std::string ToUtf8(const LocalizedText& text) {
-  return ToString(text);
-}
-
 LocalizedText FromUtf8(std::string_view text) {
   return ToLocalizedText(text);
-}
-
-std::string ToString(NodeClass node_class) {
-  switch (node_class) {
-    case NodeClass::Object:
-      return "Object";
-    case NodeClass::Variable:
-      return "Variable";
-    case NodeClass::Method:
-      return "Method";
-    case NodeClass::ObjectType:
-      return "ObjectType";
-    case NodeClass::VariableType:
-      return "VariableType";
-    case NodeClass::ReferenceType:
-      return "ReferenceType";
-    case NodeClass::DataType:
-      return "DataType";
-    case NodeClass::View:
-      return "View";
-    default:
-      return "Unspecified";
-  }
 }
 
 std::optional<NodeClass> ParseNodeClass(std::string_view text) {
@@ -87,43 +57,6 @@ std::optional<NodeClass> ParseNodeClass(std::string_view text) {
     }
   }
   return std::nullopt;
-}
-
-std::string ToString(Variant::Type type) {
-  switch (type) {
-    case Variant::BOOL:
-      return "Bool";
-    case Variant::INT8:
-      return "Int8";
-    case Variant::UINT8:
-      return "UInt8";
-    case Variant::INT16:
-      return "Int16";
-    case Variant::UINT16:
-      return "UInt16";
-    case Variant::INT32:
-      return "Int32";
-    case Variant::UINT32:
-      return "UInt32";
-    case Variant::INT64:
-      return "Int64";
-    case Variant::UINT64:
-      return "UInt64";
-    case Variant::DOUBLE:
-      return "Double";
-    case Variant::BYTE_STRING:
-      return "ByteString";
-    case Variant::STRING:
-      return "String";
-    case Variant::LOCALIZED_TEXT:
-      return "LocalizedText";
-    case Variant::NODE_ID:
-      return "NodeId";
-    case Variant::DATE_TIME:
-      return "DateTime";
-    default:
-      return "Empty";
-  }
 }
 
 std::optional<Variant::Type> ParseVariantType(std::string_view text) {
@@ -161,17 +94,6 @@ NodeId ParseNodeId(std::string_view text) {
   return NodeIdFromScadaString(text);
 }
 
-std::string HexEncode(const ByteString& value) {
-  static constexpr char kHex[] = "0123456789ABCDEF";
-  std::string result;
-  result.reserve(value.size() * 2);
-  for (unsigned char byte : value) {
-    result.push_back(kHex[byte >> 4]);
-    result.push_back(kHex[byte & 0x0F]);
-  }
-  return result;
-}
-
 std::optional<ByteString> HexDecode(std::string_view text) {
   if (text.size() % 2 != 0) {
     return std::nullopt;
@@ -203,29 +125,6 @@ std::optional<ByteString> HexDecode(std::string_view text) {
   return result;
 }
 
-void SetNodeIdAttribute(pugi::xml_node xml_node,
-                        const char* name,
-                        const NodeId& node_id) {
-  if (!node_id.is_null()) {
-    xml_node.append_attribute(name).set_value(NodeIdToScadaString(node_id));
-  }
-}
-
-void SetQualifiedName(pugi::xml_node xml_node,
-                      const char* prefix,
-                      const QualifiedName& value) {
-  if (value.empty()) {
-    return;
-  }
-
-  xml_node.append_attribute(std::format("{}Name", prefix).c_str())
-      .set_value(value.name());
-  if (value.namespace_index() != 0) {
-    xml_node.append_attribute(std::format("{}Namespace", prefix).c_str())
-        .set_value(value.namespace_index());
-  }
-}
-
 QualifiedName ReadQualifiedName(pugi::xml_node xml_node, const char* prefix) {
   const auto name_attr =
       xml_node.attribute(std::format("{}Name", prefix).c_str());
@@ -240,11 +139,6 @@ QualifiedName ReadQualifiedName(pugi::xml_node xml_node, const char* prefix) {
 }
 
 template <typename T>
-void SetIntegerValue(pugi::xml_node xml_node, const T& value) {
-  xml_node.text().set(std::format("{}", value).c_str());
-}
-
-template <typename T>
 std::optional<T> ParseInteger(std::string_view text) {
   T value{};
   auto [ptr, ec] =
@@ -253,107 +147,6 @@ std::optional<T> ParseInteger(std::string_view text) {
     return std::nullopt;
   }
   return value;
-}
-
-template <typename T>
-void AppendArrayValues(pugi::xml_node xml_node, const std::vector<T>& values) {
-  for (const auto& value : values) {
-    auto value_node = xml_node.append_child(kValueTag);
-    if constexpr (std::is_same_v<T, LocalizedText>) {
-      value_node.text().set(ToUtf8(value).c_str());
-    } else if constexpr (std::is_same_v<T, String>) {
-      value_node.text().set(value.c_str());
-    } else if constexpr (std::is_same_v<T, ByteString>) {
-      value_node.text().set(HexEncode(value).c_str());
-    } else if constexpr (std::is_same_v<T, NodeId>) {
-      value_node.text().set(NodeIdToScadaString(value).c_str());
-    } else if constexpr (std::is_same_v<T, Time>) {
-      SetIntegerValue(value_node, base::EncodeWireMicroseconds(value));
-    } else {
-      SetIntegerValue(value_node, value);
-    }
-  }
-}
-
-Status WriteVariant(pugi::xml_node xml_node, const Variant& value) {
-  xml_node.append_attribute("type").set_value(ToString(value.type()).c_str());
-  if (value.is_array()) {
-    xml_node.append_attribute("array").set_value(true);
-  }
-
-  if (value.is_null()) {
-    return OkStatus();
-  }
-
-  if (!value.is_array()) {
-    switch (value.type()) {
-      case Variant::BOOL:
-        xml_node.text().set(value.as_bool());
-        return OkStatus();
-      case Variant::INT8:
-        SetIntegerValue(xml_node, value.get<Int8>());
-        return OkStatus();
-      case Variant::UINT8:
-        SetIntegerValue(xml_node, value.get<UInt8>());
-        return OkStatus();
-      case Variant::INT16:
-        SetIntegerValue(xml_node, value.get<Int16>());
-        return OkStatus();
-      case Variant::UINT16:
-        SetIntegerValue(xml_node, value.get<UInt16>());
-        return OkStatus();
-      case Variant::INT32:
-        SetIntegerValue(xml_node, value.get<Int32>());
-        return OkStatus();
-      case Variant::UINT32:
-        SetIntegerValue(xml_node, value.get<UInt32>());
-        return OkStatus();
-      case Variant::INT64:
-        SetIntegerValue(xml_node, value.get<Int64>());
-        return OkStatus();
-      case Variant::UINT64:
-        SetIntegerValue(xml_node, value.get<UInt64>());
-        return OkStatus();
-      case Variant::DOUBLE:
-        xml_node.text().set(value.as_double());
-        return OkStatus();
-      case Variant::BYTE_STRING:
-        xml_node.text().set(HexEncode(value.get<ByteString>()).c_str());
-        return OkStatus();
-      case Variant::STRING:
-        xml_node.text().set(value.as_string().c_str());
-        return OkStatus();
-      case Variant::LOCALIZED_TEXT:
-        xml_node.text().set(ToUtf8(value.as_localized_text()).c_str());
-        return OkStatus();
-      case Variant::NODE_ID:
-        xml_node.text().set(NodeIdToScadaString(value.as_node_id()).c_str());
-        return OkStatus();
-      case Variant::DATE_TIME:
-        SetIntegerValue(xml_node,
-                        base::EncodeWireMicroseconds(value.get<Time>()));
-        return OkStatus();
-      default:
-        return StatusCode::Bad_WrongTypeId;
-    }
-  }
-
-  switch (value.type()) {
-    case Variant::BYTE_STRING:
-      AppendArrayValues(xml_node, value.get<std::vector<ByteString>>());
-      return OkStatus();
-    case Variant::STRING:
-      AppendArrayValues(xml_node, value.get<std::vector<String>>());
-      return OkStatus();
-    case Variant::LOCALIZED_TEXT:
-      AppendArrayValues(xml_node, value.get<std::vector<LocalizedText>>());
-      return OkStatus();
-    case Variant::NODE_ID:
-      AppendArrayValues(xml_node, value.get<std::vector<NodeId>>());
-      return OkStatus();
-    default:
-      return StatusCode::Bad_WrongTypeId;
-  }
 }
 
 template <typename T>
@@ -519,72 +312,6 @@ Status ReadValueRank(pugi::xml_node xml_node,
           static_cast<size_t>(*attributes.value_rank)) {
     return StatusCode::Bad_CantParseString;
   }
-  return OkStatus();
-}
-
-// Writes what ReadValueRank reads back, in the repo-owned format's names.
-void WriteValueRank(pugi::xml_node xml_node, const NodeAttributes& attributes) {
-  if (!attributes.value_rank) {
-    return;
-  }
-  xml_node.append_attribute("valueRank").set_value(*attributes.value_rank);
-  std::string dimensions;
-  for (UInt32 length : attributes.array_dimensions) {
-    dimensions += std::format("{}{}", dimensions.empty() ? "" : ",", length);
-  }
-  if (!dimensions.empty()) {
-    xml_node.append_attribute("arrayDimensions").set_value(dimensions.c_str());
-  }
-}
-
-Status WriteNodeState(pugi::xml_node parent, const NodeState& node_state) {
-  auto node = parent.append_child(kNodeTag);
-  node.append_attribute("id").set_value(
-      NodeIdToScadaString(node_state.node_id));
-  node.append_attribute("class").set_value(
-      ToString(node_state.node_class).c_str());
-  SetNodeIdAttribute(node, "typeDefinition", node_state.type_definition_id);
-  SetNodeIdAttribute(node, "parent", node_state.parent_id);
-  SetNodeIdAttribute(node, "parentReference", node_state.reference_type_id);
-  SetNodeIdAttribute(node, "supertype", node_state.supertype_id);
-
-  SetQualifiedName(node, "browse", node_state.attributes.browse_name);
-  if (!node_state.attributes.display_name.empty()) {
-    node.append_attribute("displayName")
-        .set_value(ToUtf8(node_state.attributes.display_name).c_str());
-  }
-  if (!node_state.attributes.inverse_name.empty()) {
-    node.append_attribute("inverseName")
-        .set_value(ToUtf8(node_state.attributes.inverse_name).c_str());
-  }
-  SetNodeIdAttribute(node, "dataType", node_state.attributes.data_type);
-  WriteValueRank(node, node_state.attributes);
-  if (node_state.attributes.value) {
-    auto status = WriteVariant(node.append_child("AttributeValue"),
-                               *node_state.attributes.value);
-    if (!status) {
-      return status;
-    }
-  }
-
-  for (const auto& property : node_state.properties) {
-    auto property_node = node.append_child(kPropertyTag);
-    SetNodeIdAttribute(property_node, "id", property.first);
-    auto status = WriteVariant(property_node, property.second);
-    if (!status) {
-      return status;
-    }
-  }
-
-  for (const auto& reference : node_state.references) {
-    auto reference_node = node.append_child(kReferenceTag);
-    SetNodeIdAttribute(reference_node, "type", reference.reference_type_id);
-    reference_node.append_attribute("forward").set_value(reference.forward);
-    SetNodeIdAttribute(reference_node, "target", reference.node_id);
-    reference_node.append_attribute("targetClass")
-        .set_value(ToString(reference.node_class).c_str());
-  }
-
   return OkStatus();
 }
 
@@ -1055,46 +782,6 @@ Status LoadStaticNodesets(std::span<const std::filesystem::path> paths,
   // is kept as the intent-revealing entry point for mixed custom + UANodeSet2
   // sets.
   return LoadStaticAddressSpace(paths, address_space, node_factory);
-}
-
-Status SaveAddressSpaceXml(const std::filesystem::path& path,
-                           const AddressSpace& address_space) {
-  pugi::xml_document document;
-  auto declaration = document.append_child(pugi::node_declaration);
-  declaration.append_attribute("version").set_value("1.0");
-  declaration.append_attribute("encoding").set_value("UTF-8");
-
-  auto root = document.append_child(kRootTag);
-  root.append_attribute("format").set_value("scada-node-state-v1");
-
-  std::vector<NodeState> node_states;
-  if (auto* address_space_impl =
-          dynamic_cast<const AddressSpaceImpl*>(&address_space)) {
-    for (const auto& [node_id, node] : address_space_impl->node_map()) {
-      if (node) {
-        node_states.emplace_back(MakeNodeState(*node));
-      }
-    }
-  } else {
-    node_states = MakeNodeStates(address_space);
-  }
-  std::ranges::sort(node_states, {}, [](const NodeState& node_state) {
-    return NodeIdToScadaString(node_state.node_id);
-  });
-
-  for (const auto& node_state : node_states) {
-    auto status = WriteNodeState(root, node_state);
-    if (!status) {
-      return status;
-    }
-  }
-
-  std::filesystem::create_directories(path.parent_path());
-  const auto path_string = path.string();
-  if (!document.save_file(path_string.c_str(), "  ")) {
-    return StatusCode::Bad;
-  }
-  return OkStatus();
 }
 
 }  // namespace scada

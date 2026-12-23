@@ -25,7 +25,6 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -268,23 +267,6 @@ TEST(ScadaAddressSpace, RefusesAMalformedValueRank) {
     AddressSpaceImpl2 space;
     EXPECT_FALSE(LoadVariableDeclaring(attributes, space)) << attributes;
   }
-}
-
-// SaveAddressSpaceXml writes the declared rank. Asserted on the text, since a
-// save of the whole model does not load back (it writes properties the type
-// does not declare without an id).
-TEST(ScadaAddressSpace, SavedXmlCarriesTheValueRank) {
-  AddressSpaceImpl2 space;
-  ASSERT_TRUE(
-      LoadVariableDeclaring(R"(ValueRank="2" ArrayDimensions="3,0")", space));
-  const ScopedTempDir temp_dir;
-  const std::filesystem::path path = temp_dir.path() / "saved.xml";
-  ASSERT_TRUE(SaveAddressSpaceXml(path, space));
-
-  std::ifstream in{path};
-  const std::string text{std::istreambuf_iterator<char>{in}, {}};
-  EXPECT_NE(text.find(R"(valueRank="2" arrayDimensions="3,0")"),
-            std::string::npos);
 }
 
 // Every enumeration a property editor offers as a dropdown carries its choices

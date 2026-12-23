@@ -341,10 +341,8 @@ std::vector<const Node*> GetAllNodes(const AddressSpace& address_space) {
   std::vector<const Node*> result;
   // The root goes in `seen` with it: seeding only the queue let any neighbour
   // that references back to the root enqueue it a second time, so the walk
-  // emitted RootFolder twice. Callers that key by node id never noticed --
-  // the nodeset golden dump builds a map -- but SaveAddressSpaceXml's
-  // non-AddressSpaceImpl branch writes what this returns, so the duplicate
-  // reached a saved file as two <Node id="NS0.84"> elements.
+  // emitted RootFolder twice. Callers that key by node id, such as the nodeset
+  // golden dump, do not notice; one that takes the list as it is would.
   std::unordered_set<const Node*> seen;
   std::queue<const Node*> queue;
   seen.emplace(root);
