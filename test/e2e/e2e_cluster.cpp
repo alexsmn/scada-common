@@ -196,6 +196,50 @@ std::string TelemetryServiceName(ClusterTier tier) {
   return "scada-e2e-" + std::string{name};
 }
 
+namespace {
+
+// The tier of the edge that keeps `driver`, the server.json block it runs.
+ClusterTier EdgeTier(std::string_view driver) {
+  if (driver == "modbus")
+    return ClusterTier::kModbus;
+  if (driver == "iec61850")
+    return ClusterTier::kIec61850;
+  return ClusterTier::kIec104;
+}
+
+}  // namespace
+
+int EventIdNode(ClusterTier tier) {
+  // The numbers of the scada-setup tier templates
+  // (scada-server-framework/tools/scada-setup/templates/*.json) and of
+  // dev/local-cluster/configs: config 1, proxy 2 (kProxyEventIdNode),
+  // historian 3, filesystem 4, iec104 5, iec61850 6, modbus 7, opc 8,
+  // vidicon 9.
+  switch (tier) {
+    case ClusterTier::kConfig:
+      return 1;
+    case ClusterTier::kHistorian:
+      return 3;
+    case ClusterTier::kFilesystem:
+      return 4;
+    case ClusterTier::kIec104:
+      return 5;
+    case ClusterTier::kIec61850:
+      return 6;
+    case ClusterTier::kModbus:
+      return 7;
+    case ClusterTier::kOpc:
+      return 8;
+    case ClusterTier::kVidicon:
+      return 9;
+  }
+  return 0;
+}
+
+void ConfigureEventIdNode(boost::json::object& server_json, int node_id) {
+  EnsureObject(server_json, "events")["node_id"] = node_id;
+}
+
 // One member of the cluster: its tier identity, binary, and the process once
 // launched.
 class ServerCluster::Impl {
@@ -307,6 +351,7 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
             EraseDrivers(json);
             json.erase("filesystem");
             ProvisionSvcPassword(json);
+            ConfigureEventIdNode(json, EventIdNode(ClusterTier::kConfig));
             ConfigureTelemetry(json, TelemetryServiceName(ClusterTier::kConfig),
                                endpoint);
             ApplyPermissionEnforcement(json, enforce_permissions);
@@ -400,6 +445,7 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
             EraseDrivers(json);
             json.erase("filesystem");
             ProvisionSvcPassword(json);
+            ConfigureEventIdNode(json, EventIdNode(ClusterTier::kHistorian));
             ConfigureTelemetry(
                 json, TelemetryServiceName(ClusterTier::kHistorian), endpoint);
             ApplyPermissionEnforcement(json, enforce_permissions);
@@ -494,6 +540,7 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
           boost::json::object{{"endpoint", historian_url},
                               {"user", std::string{kSvcUser}},
                               {"password", std::string{kSvcPassword}}};
+      ConfigureEventIdNode(json, EventIdNode(EdgeTier(keep_driver)));
       ConfigureTelemetry(json, "scada-e2e-" + std::string{keep_driver},
                          endpoint);
       ApplyPermissionEnforcement(json, enforce_permissions);
@@ -547,6 +594,7 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
             // template block.
             json.erase("history");
             ProvisionSvcPassword(json);
+            ConfigureEventIdNode(json, EventIdNode(ClusterTier::kFilesystem));
             ConfigureTelemetry(
                 json, TelemetryServiceName(ClusterTier::kFilesystem), endpoint);
             ApplyPermissionEnforcement(json, enforce_permissions);
@@ -602,6 +650,7 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
                 json[spec.enable] = spec.enable_value;
                 json[spec.disable] = boost::json::object{{"enabled", false}};
                 ProvisionSvcPassword(json);
+                ConfigureEventIdNode(json, EventIdNode(spec.tier));
                 ConfigureTelemetry(json, TelemetryServiceName(spec.tier),
                                    endpoint);
                 ApplyPermissionEnforcement(json, enforce_permissions);
@@ -852,6 +901,7 @@ void ConfigureProxyRole(boost::json::object& server_json,
   // enforcement accepts the forwarded reads.
   server_json["historyLink"] = boost::json::object{
       {"user", std::string{kSvcUser}}, {"password", std::string{kSvcPassword}}};
+  ConfigureEventIdNode(server_json, kProxyEventIdNode);
   ConfigureTelemetry(server_json, options.service_name, options.otlp_endpoint);
   ApplyPermissionEnforcement(server_json, options.enforce_permissions);
 }

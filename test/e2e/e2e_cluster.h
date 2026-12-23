@@ -108,6 +108,23 @@ std::string_view ToString(ClusterTier tier);
 // its binary name, matching the existing suites.
 std::string TelemetryServiceName(ClusterTier tier);
 
+// The `events.node_id` a cluster member stamps into every event id it mints,
+// the same numbers the scada-setup tier templates and
+// dev/local-cluster/configs assign. Distinct per process, so
+// the ids of two tiers never collide in the historian, which archives every
+// edge's events by id and acknowledges them by id (ADR 0004, item 4). Without
+// them every tier minted at 0/0, and an alarm and a device frame raised in the
+// same millisecond by two edges shared an id: the acknowledgement then landed
+// on the frame, and the alarm stayed unacknowledged.
+int EventIdNode(ClusterTier tier);
+
+// The proxy's `events.node_id`, as dev/local-cluster/configs/proxy.json.
+inline constexpr int kProxyEventIdNode = 2;
+
+// Sets `events.node_id` (FixedIdGenerator's node field, 5 bits) in
+// `server_json`, keeping any other key of an existing "events" block.
+void ConfigureEventIdNode(boost::json::object& server_json, int node_id);
+
 // The tier binaries, injected by each E2E target from its own compile-time
 // SCADA_E2E_*_EXE definitions. `opc` and `vidicon` are only consulted on
 // Windows, and only when ClusterOptions::include_windows_module_tiers is set.
