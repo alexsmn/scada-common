@@ -12,6 +12,12 @@
 
 namespace scada {
 
+// What a report's `LastRunStatus` reads while a run is in progress and after
+// one that stored its result. Any other text says why the last run failed, and
+// an empty one that there was none (common/model/nodesets/history.xml).
+inline constexpr std::string_view kReportRunning = "Running";
+inline constexpr std::string_view kReportSucceeded = "OK";
+
 // An instant together with the offset of the clock it is shown by, so that a
 // report reads the same wherever it is opened.
 struct ReportTime {

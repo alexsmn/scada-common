@@ -436,7 +436,7 @@
   <UAVariable NodeId="ns=1;i=15183" BrowseName="LastRunStatus" SymbolicName="ReportType_LastRunStatus" ParentNodeId="ns=1;i=15158" DataType="String">
     <DisplayName Locale="ru">Состояние</DisplayName>
     <DisplayName Locale="en">Status</DisplayName>
-    <Description>Empty before the first run, OK, or why the last run failed.</Description>
+    <Description>Empty before the first run, Running while the report is being built, OK, or why the last run failed.</Description>
     <References>
       <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15158</Reference>
       <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
@@ -455,7 +455,7 @@
   <UAMethod NodeId="ns=1;i=15185" BrowseName="Start" SymbolicName="ReportType_Start" ParentNodeId="ns=1;i=15158">
     <DisplayName Locale="ru">Запустить сейчас</DisplayName>
     <DisplayName Locale="en">Run now</DisplayName>
-    <Description>Builds the report for its last finished period and returns when the result is stored.</Description>
+    <Description>Starts building the report for its last finished period and returns at once. LastRunStatus is Running until the outcome replaces it.</Description>
     <References>
       <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15158</Reference>
       <Reference ReferenceType="HasModellingRule">i=78</Reference>
