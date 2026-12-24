@@ -20,6 +20,7 @@
 #include "scada/method_service.h"
 #include "scada/monitored_item_service.h"
 #include "scada/node_management_service.h"
+#include "scada/retained_condition_source.h"
 #include "scada/view_service.h"
 
 #include "opcua/services/attribute_types.h"
@@ -279,34 +280,10 @@ class MonitoredItemServiceAdapter {
   const MessageTranslator translate_message_;
 };
 
-// The core side of `opcua::ConditionRefreshSource`: the retained Conditions a
-// server answers ConditionType's ConditionRefresh and ConditionRefresh2 from
-// (OPC UA Part 9 §5.5.7 ConditionRefresh Method,
-// https://reference.opcfoundation.org/Core/Part9/v105/docs/5.5.7), in core
-// types. The session runtime does the rest: the argument and ownership
-// checks, the brackets, and the projection onto each item's select clauses.
-class RetainedConditionSource {
- public:
-  virtual ~RetainedConditionSource() = default;
-
-  // Whether the server answers the refresh methods itself. While false they
-  // go to the method service like any other Call.
-  [[nodiscard]] virtual bool IsEnabled() const = 0;
-
-  // The latest notification of every retained Condition an event item
-  // monitoring `notifier` with `filter` would receive, for `context`'s caller.
-  [[nodiscard]] virtual Awaitable<std::vector<scada::Event>>
-  GetRetainedConditions(scada::ServiceContext context,
-                        scada::NodeId notifier,
-                        scada::EventFilter filter) = 0;
-
-  // Calls `handler`, on any thread, while the returned handle lives, when the
-  // retained state a client holds can no longer be trusted (OPC UA Part 9 §4.5
-  // Condition state synchronization,
-  // https://reference.opcfoundation.org/Core/Part9/v105/docs/4.5).
-  [[nodiscard]] virtual std::shared_ptr<void> SubscribeRefreshRequired(
-      std::function<void()> handler) = 0;
-};
+// The core side of `opcua::ConditionRefreshSource`. The session runtime does
+// the rest: the argument and ownership checks, the brackets, and the projection
+// onto each item's select clauses.
+using scada::RetainedConditionSource;
 
 // Presents a RetainedConditionSource as the opcua interface. Each Condition
 // leaves in the asking session's language: its Message resolved to the
