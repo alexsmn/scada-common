@@ -281,16 +281,14 @@
   </UAObject>
   <!-- Per-account state the OPC UA model has no room for.
        UserManagementDataType (Part 18 §5.2.4) carries only userName,
-       userConfiguration and description, but this server also needs a
-       concurrent-session policy and the client's saved workbench profile.
-       Rather than bend the standard structure, they live here, in a vendor
-       extension keyed by the account's NAME — the only identity the standard
+       userConfiguration and description, but this server also needs the
+       client's saved workbench profile. Rather than bend the standard
+       structure, it lives here, in a vendor extension keyed by the account's NAME — the only identity the standard
        user model has, so these rows survive the eventual retirement of the
        UserType folder.
 
-       ProfileJson is client UI state rather than security state; it sits
-       beside MultiSessions because both are "per-account, vendor-only", not
-       because they are related. -->
+       MultiSessions here is a copy the 2.5 migration leaves behind and nothing
+       reads: the session policy is UserType_MultiSessions. -->
   <UAObjectType NodeId="ns=1;i=15144" BrowseName="UserExtensionType" SymbolicName="UserExtensionType">
     <DisplayName Locale="ru">Дополнительные данные пользователя</DisplayName>
     <DisplayName Locale="en">User extension</DisplayName>
