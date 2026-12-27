@@ -381,13 +381,9 @@ void EventFetcher::Update() {
   if (foreign_server_)
     return;
 
-  // Not given the token: CoSpawn would hold it until the coroutine ends, and
-  // canceled() below would never be true.
   CoSpawn(
-      executor_,
+      executor_, cancelation_,
       [this, cancelation = cancelation_.ref()]() mutable -> Awaitable<void> {
-        if (cancelation.canceled())
-          co_return;
         auto result = co_await history_service_.HistoryReadEvents(
             scada::ServiceContext{}, scada::id::Server, {}, {},
             scada::EventFilter{scada::EventFilter::UNACKED |
