@@ -172,7 +172,9 @@ struct ClusterOptions {
   // owner. The iec104 edge owns the items no device produces (the simulated
   // TIT.4 among them), as on the GCP demo; config and historian own none and
   // the config tier keeps serving every row for the edges' remote
-  // configuration. Off by default so the client suite's topology is unchanged.
+  // configuration. The file store keeps the item rows of its own database and
+  // hides them, as a scada-setup site's does. Off by default so the client
+  // suite's topology is unchanged.
   bool single_owner = false;
   // Appended to the config tier's SQL, which is the configuration every edge
   // loads: how a test adds the objects, devices and transmission rules it
