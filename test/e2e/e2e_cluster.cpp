@@ -430,8 +430,9 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
           [collect_source_url, event_source_urls, config_url, historian_url,
            endpoint, enforce_permissions, single_owner_items,
            proxy_opcua_url = options.proxy_opcua_url,
-           historize =
-               options.historize_simulated_item](boost::json::object& json) {
+           historize = options.historize_simulated_item,
+           collect_through_proxy =
+               options.collect_through_proxy](boost::json::object& json) {
             single_owner_items(json, /*owns_unassigned=*/false,
                                /*hide_unowned=*/true);
             EraseDrivers(json);
@@ -470,11 +471,20 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
                   {"user", std::string{kSvcUser}},
                   {"password", std::string{kSvcPassword}},
                   {"events", true}};
-              if (historize && url == collect_source_url) {
+              if (historize && !collect_through_proxy &&
+                  url == collect_source_url) {
                 source["nodes"] =
                     boost::json::array{std::string{kHistorizedNodeId}};
               }
               sources.push_back(std::move(source));
+            }
+            if (collect_through_proxy) {
+              // Mirrors the scada-setup historian template.
+              sources.push_back(
+                  boost::json::object{{"endpoint", proxy_opcua_url},
+                                      {"user", std::string{kSvcUser}},
+                                      {"password", std::string{kSvcPassword}},
+                                      {"all_data_items", true}});
             }
             json["historyCollection"] =
                 boost::json::object{{"sources", std::move(sources)}};
@@ -790,6 +800,10 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
       // archive (backlog 1203). Forwarding its events is how a proxy client
       // sees the acknowledgement live. Mirrors the GCP proxy.json entry.
       {"forward_events", true}});
+  if (options.unscoped_historian) {
+    aggregation_servers_.back().as_object().erase("namespaces");
+    aggregation_servers_.back().as_object().erase("nodes");
+  }
   for (ClusterTier tier : {ClusterTier::kOpc, ClusterTier::kVidicon}) {
     // Exclusive namespace groups: routed by ownership, so no claim entry.
     if (ServerTier* launched = Tier(tier)) {

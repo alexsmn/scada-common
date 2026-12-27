@@ -150,6 +150,16 @@ struct ClusterOptions {
   // Historize + simulate TIT.4 and give the historian a pull-collection source
   // on the iec104 edge.
   bool historize_simulated_item = false;
+  // The historian collects every data item its configuration historizes through
+  // the client-facing proxy (one `all_data_items` source), as a scada-setup
+  // site's does, in place of pulling TIT.4 straight from the iec104 edge. The
+  // event sources stay the edges.
+  bool collect_through_proxy = false;
+  // Drops the namespace and node claims from the proxy's historian entry, so
+  // the proxy may route data items to the historian. No shipped configuration
+  // does this; a test uses it to route the historian's own collection back to
+  // it.
+  bool unscoped_historian = false;
   // OTLP/gRPC endpoint every tier exports traces, metrics and logs to. Empty
   // (the CI default for the client suite) disables export entirely.
   std::string otlp_endpoint;
