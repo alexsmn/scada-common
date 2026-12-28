@@ -188,6 +188,7 @@ MetricType_AggregateFunction,scada
 MetricType_AggregateInterval,scada
 ModbusDeviceType,devices
 ModbusDeviceType_Address,devices
+ModbusDeviceType_MaxPollDelay,devices
 ModbusDeviceType_ResponseTimeout,devices
 ModbusDeviceType_SendRetryCount,devices
 ModbusDeviceType_SuspendDuration,devices
