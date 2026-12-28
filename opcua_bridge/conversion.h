@@ -131,7 +131,10 @@ namespace scada::opcua_bridge {
   MAP(Bad_IndexRangeDataMismatch, Bad_IndexRangeDataMismatch)           \
   MAP(Bad_FilterNotAllowed, Bad_FilterNotAllowed)                       \
   MAP(Bad_DeadbandFilterInvalid, Bad_DeadbandFilterInvalid)             \
-  MAP(Bad_WriteNotSupported, Bad_WriteNotSupported)
+  MAP(Bad_WriteNotSupported, Bad_WriteNotSupported)                     \
+  MAP(Bad_DeviceFailure, Bad_DeviceFailure)                             \
+  MAP(Bad_ConfigurationError, Bad_ConfigurationError)                   \
+  MAP(Bad_OutOfService, Bad_OutOfService)
 
 // Core codes that share a wire code with an entry in the table above.
 //
@@ -394,6 +397,11 @@ opcua::Variant ToOpcua(const scada::Variant&);
 scada::Variant ToScada(const opcua::Variant&);
 
 opcua::DataValue ToOpcua(const scada::DataValue&);
+// A present value whose StatusCode states its quality (Qualifier::FromStatusCode)
+// comes back as the server's core holds it: a Good status and the quality flag.
+// The code is not left in `status_code`, because core treats a Bad status there
+// as the end of the monitored item, and a device link that drops does not end
+// it. Publishing the value again yields the same code (ReportedStatusCode).
 scada::DataValue ToScada(const opcua::DataValue&);
 
 // The element-wise vector helpers (ToOpcuaVector / ToScadaVector) live in

@@ -222,6 +222,8 @@ scada::HistoryReadRawDetails ToScada(const opcua::HistoryReadRawDetails&);
 opcua::HistoryReadEventsDetails ToOpcua(const scada::HistoryReadEventsDetails&);
 scada::HistoryReadEventsDetails ToScada(const opcua::HistoryReadEventsDetails&);
 
+// Each present value goes out with its quality in its StatusCode, as a live one
+// does (scada::ReportedStatusCode). The same holds for UpdateDataDetails.
 opcua::HistoryReadRawResult ToOpcua(const scada::HistoryReadRawResult&);
 scada::HistoryReadRawResult ToScada(const opcua::HistoryReadRawResult&);
 

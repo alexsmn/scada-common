@@ -344,9 +344,15 @@ scada::DataValue ToScada(const opcua::DataValue& d) {
   out.source_timestamp = ToScada(d.source_timestamp);
   out.server_timestamp = ToScada(d.server_timestamp);
   out.status_code = ToScada(d.status_code);
-  // Neither encoding carries the qualifier, and its readers do not look at the
-  // status: without this the historian archives an offline value as a good one.
-  out.qualifier |= scada::Qualifier::FromStatusCode(out.status_code);
+  // Neither encoding carries the qualifier, so the quality is in the status.
+  // It becomes the flag again, and the status Good: a Bad status in core ends
+  // the monitored item, which a lost device link does not (conversion.h).
+  if (const scada::Qualifier quality =
+          scada::Qualifier::FromStatusCode(out.status_code);
+      quality != scada::Qualifier{} && !out.value.is_null()) {
+    out.qualifier |= quality;
+    out.status_code = scada::StatusCode::Good;
+  }
   return out;
 }
 

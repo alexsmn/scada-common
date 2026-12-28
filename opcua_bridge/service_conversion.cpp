@@ -569,8 +569,30 @@ scada::HistoryReadEventsDetails ToScada(
           .filter = ToScada(v.filter)};
 }
 
+namespace {
+
+// The values of a history service, each with its quality in its StatusCode:
+// the wire has no Qualifier, so a sample stored offline would otherwise leave
+// as Good (scada::ReportedStatusCode, which a live value goes through too).
+// Unlike there, an empty value keeps its status: a stored one is a statement
+// about the past, not a value still awaited.
+std::vector<opcua::DataValue> ToOpcuaHistory(
+    const std::vector<scada::DataValue>& values) {
+  std::vector<opcua::DataValue> result;
+  result.reserve(values.size());
+  for (const scada::DataValue& value : values) {
+    result.push_back(ToOpcua(value));
+    if (!value.value.is_null()) {
+      result.back().status_code = ToOpcua(scada::ReportedStatusCode(value));
+    }
+  }
+  return result;
+}
+
+}  // namespace
+
 opcua::HistoryReadRawResult ToOpcua(const scada::HistoryReadRawResult& v) {
-  return {.values = ToOpcuaVector(v.values),
+  return {.values = ToOpcuaHistory(v.values),
           .continuation_point = v.continuation_point};
 }
 scada::HistoryReadRawResult ToScada(const opcua::HistoryReadRawResult& v) {
@@ -603,7 +625,7 @@ opcua::UpdateDataDetails ToOpcua(const scada::UpdateDataDetails& v) {
   return {.node_id = ToOpcua(v.node_id),
           .perform_insert_replace =
               static_cast<opcua::PerformUpdateType>(v.perform_insert_replace),
-          .values = ToOpcuaVector(v.values)};
+          .values = ToOpcuaHistory(v.values)};
 }
 scada::UpdateDataDetails ToScada(const opcua::UpdateDataDetails& v) {
   return {.node_id = ToScada(v.node_id),

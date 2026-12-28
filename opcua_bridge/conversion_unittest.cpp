@@ -339,6 +339,12 @@ TEST(ConversionTest, QualityProjectionWireValues) {
   EXPECT_EQ(wire(scada::StatusCode::Good_Simulated), 0x00050000u);
   EXPECT_EQ(severity(scada::StatusCode::Good_Simulated), kGood);
 
+  // The three Bad quality codes are standard ones (Part 8 §7.3.2), so a
+  // third-party client can name them too.
+  EXPECT_EQ(wire(scada::StatusCode::Bad_ConfigurationError), 0x80890000u);
+  EXPECT_EQ(wire(scada::StatusCode::Bad_DeviceFailure), 0x808B0000u);
+  EXPECT_EQ(wire(scada::StatusCode::Bad_OutOfService), 0x808D0000u);
+
   // A FAILED qualifier projects onto plain Bad, which IS the standard `Bad`.
   EXPECT_EQ(wire(scada::StatusCode::Bad), 0x80000000u);
   EXPECT_EQ(severity(scada::StatusCode::Bad), kBad);
@@ -487,6 +493,39 @@ TEST(ConversionTest, DataValue) {
   dv.source_timestamp = base::DecodeWireTime(1000);
   dv.server_timestamp = base::DecodeWireTime(2000);
   ExpectRoundTrip(dv);
+}
+
+// OPC UA carries no Qualifier, so a value that crossed it has its quality only
+// in the StatusCode. It comes back as the flag, at Good status: a Bad status in
+// core ends the monitored item (`monitored_item::state::handle_status`), and a
+// device link that drops must not (backlog 1138).
+TEST(ConversionTest, DataValueQualityComesBackAsItsFlag) {
+  for (const unsigned flag :
+       {scada::Qualifier::BAD, scada::Qualifier::OFFLINE,
+        scada::Qualifier::MISCONFIGURED, scada::Qualifier::STALE}) {
+    scada::DataValue sent{scada::Variant{42}, scada::Qualifier{flag},
+                          base::DecodeWireTime(1000),
+                          base::DecodeWireTime(2000)};
+    sent.status_code = scada::ReportedStatusCode(sent);
+    opcua::DataValue wire = ToOpcua(sent);
+    wire.qualifier = {};
+
+    const scada::DataValue received = ToScada(wire);
+    EXPECT_EQ(received.value, scada::Variant{42});
+    EXPECT_EQ(received.status_code, scada::StatusCode::Good);
+    EXPECT_EQ(received.qualifier, scada::Qualifier{flag});
+    // The next hop publishes the same code.
+    EXPECT_EQ(ToOpcua(scada::ReportedStatusCode(received)), wire.status_code);
+  }
+}
+
+// With no value there is no quality to state: the status is the answer.
+TEST(ConversionTest, DataValueWithoutAValueKeepsItsStatus) {
+  opcua::DataValue wire;
+  wire.status_code = opcua::StatusCode::Bad_OutOfService;
+  const scada::DataValue received = ToScada(wire);
+  EXPECT_EQ(received.status_code, scada::StatusCode::Bad_OutOfService);
+  EXPECT_EQ(received.qualifier, scada::Qualifier{});
 }
 
 // The wire MonitoringFilter has no typed event/aggregate slot, so the bridge

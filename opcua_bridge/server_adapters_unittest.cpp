@@ -726,12 +726,11 @@ TEST(ServerAdapterTest, ReadOfStaleValueCarriesQualityAsStatus) {
   ASSERT_TRUE(result->ok());
   ASSERT_EQ((*result)->size(), 1u);
   const auto& value = (**result)[0];
-  // The value itself still travels — Uncertain means "might not be suitable for
-  // some purposes", not "absent".
+  // The last known value still travels beside the Bad quality.
   EXPECT_EQ(value.value.get<opcua::Int32>(), 42);
-  EXPECT_EQ(value.status_code, opcua::StatusCode::Uncertain_Disconnected);
+  EXPECT_EQ(value.status_code, opcua::StatusCode::Bad_OutOfService);
   EXPECT_EQ(static_cast<int>(opcua::GetSeverity(value.status_code)),
-            static_cast<int>(opcua::StatusSeverity::Uncertain));
+            static_cast<int>(opcua::StatusSeverity::Bad));
 }
 
 // Non-Value attributes are untouched: their absence is the service's own
@@ -883,7 +882,7 @@ TEST(ServerAdapterTest, HistoryReadRawCarriesQualityAsStatus) {
   const std::vector<opcua::DataValue>& values = (*result)->values;
   ASSERT_EQ(values.size(), 4u);
   EXPECT_EQ(values[0].status_code, opcua::StatusCode::Good);
-  EXPECT_EQ(values[1].status_code, opcua::StatusCode::Uncertain_Disconnected);
+  EXPECT_EQ(values[1].status_code, opcua::StatusCode::Bad_OutOfService);
   EXPECT_EQ(values[2].status_code, opcua::StatusCode::Uncertain_NotUpdated);
   EXPECT_EQ(values[3].status_code, opcua::StatusCode::Good);
 }
@@ -976,6 +975,15 @@ opcua::Event ReadOneEvent(std::vector<std::string> locale_ids) {
   if (!result.has_value() || !result->ok() || (*result)->events.empty())
     return {};
   return (*result)->events.front();
+}
+
+TEST(ServerAdapterTest, HistoryUpdateCarriesItsQualityAsStatus) {
+  const scada::Time time = scada::Now();
+  const opcua::UpdateDataDetails wire = ToOpcua(scada::UpdateDataDetails{
+      .values = {{scada::Variant{9.5},
+                  scada::Qualifier{scada::Qualifier::OFFLINE}, time, time}}});
+  ASSERT_EQ(wire.values.size(), 1u);
+  EXPECT_EQ(wire.values[0].status_code, opcua::StatusCode::Bad_OutOfService);
 }
 
 // The session's LocaleIds choose which stored translation crosses the wire.
