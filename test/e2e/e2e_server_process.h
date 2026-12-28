@@ -45,10 +45,6 @@ struct ServerProcessContext {
       configure_license;
 };
 
-// The password fixtures/server-settings.json gives `user`, "root" or "guest";
-// empty for any other name. Every tier launched from that template has them.
-std::string_view FixturePassword(std::string_view user);
-
 // Generates a fresh configuration SQLite DB under `workspace`/Configuration
 // from the base + fixture SQL in `context`, optionally rewriting the IEC 61850
 // device port. Throws std::runtime_error if the sqlite3 tool fails.

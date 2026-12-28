@@ -696,10 +696,9 @@ TEST(ServerAdapterTest, ReadOfDeliveredValueStaysGood) {
   EXPECT_EQ((**result)[0].value.get<opcua::Int32>(), 42);
 }
 
-// A delivered value from an offline device: the SCADA Qualifier rides along as
-// an opcuapp extension field that only a SCADA peer decodes, so the quality has
-// to reach a standard client as the StatusCode. Uncertain severity, wire value
-// per the bridge's status mapping.
+// A delivered value from an offline device: neither encoding carries the SCADA
+// Qualifier, so the quality has to reach a client as the StatusCode. Uncertain
+// severity, wire value per the bridge's status mapping.
 TEST(ServerAdapterTest, ReadOfStaleValueCarriesQualityAsStatus) {
   FakeAttributeService fake;
   const auto now = scada::Now();
