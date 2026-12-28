@@ -150,6 +150,16 @@ struct ClusterOptions {
   // Historize + simulate TIT.4 and give the historian a pull-collection source
   // on the iec104 edge.
   bool historize_simulated_item = false;
+  // The historian collects every data item its configuration historizes through
+  // the client-facing proxy (one `all_data_items` source), as a scada-setup
+  // site's does, in place of pulling TIT.4 straight from the iec104 edge. The
+  // event sources stay the edges.
+  bool collect_through_proxy = false;
+  // Drops the namespace and node claims from the proxy's historian entry, so
+  // the proxy may route data items to the historian. No shipped configuration
+  // does this; a test uses it to route the historian's own collection back to
+  // it.
+  bool unscoped_historian = false;
   // OTLP/gRPC endpoint every tier exports traces, metrics and logs to. Empty
   // (the CI default for the client suite) disables export entirely.
   std::string otlp_endpoint;
@@ -172,7 +182,9 @@ struct ClusterOptions {
   // owner. The iec104 edge owns the items no device produces (the simulated
   // TIT.4 among them), as on the GCP demo; config and historian own none and
   // the config tier keeps serving every row for the edges' remote
-  // configuration. Off by default so the client suite's topology is unchanged.
+  // configuration. The file store keeps the item rows of its own database and
+  // hides them, as a scada-setup site's does. Off by default so the client
+  // suite's topology is unchanged.
   bool single_owner = false;
   // Appended to the config tier's SQL, which is the configuration every edge
   // loads: how a test adds the objects, devices and transmission rules it
