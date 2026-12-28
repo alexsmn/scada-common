@@ -81,8 +81,11 @@ class ConditionFolder {
     scada::NodeId ack_user_id;
   };
 
+  // Whether `candidate` replaces `latest` as its Condition's state;
+  // `ack_scope` tells whose Condition it is.
   static bool IsNewer(const scada::Event& candidate,
-                      const scada::Event& latest);
+                      const scada::Event& latest,
+                      AckScope ack_scope);
   static scada::Event CurrentEvent(const Entry& entry);
 
   // Drops `condition_id`'s entry when `current` is no longer retained.

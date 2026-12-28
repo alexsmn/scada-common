@@ -111,4 +111,40 @@ TEST(ConditionFolderTest, AnUndatedNotificationIsNewerThanWhatArrivedBefore) {
   EXPECT_FALSE(cleared.active);
 }
 
+// Two notifications may carry one Time, as an acknowledgement after a comment
+// does; without a ReceiveTime the later arrival is the newer, whichever
+// EventId hash is the greater.
+TEST(ConditionFolderTest, EqualTimesWithoutReceiveTimeKeepArrivalOrder) {
+  ConditionFolder folder{ConditionFolder::AckScope::kCondition};
+  const scada::NodeId condition{scada::String{"HighTemperature"}, 5};
+  const scada::Time time = scada::Now();
+
+  scada::Event first = MakeNotification(900, condition, false, time);
+  first.receive_time = scada::kNullTime;
+  scada::Event second = MakeNotification(100, condition, true, time);
+  second.receive_time = scada::kNullTime;
+
+  folder.Fold(first);
+  EXPECT_TRUE(folder.Fold(second).active);
+}
+
+// Behind the proxy, a third-party server's dated notification carries that
+// server's Time and an undated one the proxy's. The two clocks differ, so the
+// proxy's ReceiveTime orders them.
+TEST(ConditionFolderTest, ReceiveTimeOrdersAThirdPartyConditionAcrossClocks) {
+  ConditionFolder folder{ConditionFolder::AckScope::kCondition};
+  const scada::NodeId condition{scada::String{"HighTemperature"}, 5};
+  const scada::Time now = scada::Now();
+
+  scada::Event enabled =
+      MakeNotification(900, condition, false, now + std::chrono::seconds(60));
+  enabled.receive_time = now;
+  scada::Event raised =
+      MakeNotification(100, condition, true, now + std::chrono::seconds(5));
+  raised.receive_time = raised.time;
+
+  folder.Fold(enabled);
+  EXPECT_TRUE(folder.Fold(raised).active);
+}
+
 }  // namespace

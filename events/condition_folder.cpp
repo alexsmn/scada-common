@@ -11,7 +11,7 @@ scada::Event ConditionFolder::Fold(const scada::Event& notification,
     entry.local_id = notification.event_id;
     entry.latest = notification;
     condition_by_local_id_[entry.local_id] = notification.condition_id;
-  } else if (IsNewer(notification, entry.latest)) {
+  } else if (IsNewer(notification, entry.latest, ack_scope)) {
     entry.latest = notification;
   }
 
@@ -64,34 +64,40 @@ void ConditionFolder::Clear() {
 
 // static
 bool ConditionFolder::IsNewer(const scada::Event& candidate,
-                              const scada::Event& latest) {
+                              const scada::Event& latest,
+                              AckScope ack_scope) {
   // The same notification again — typically its acknowledged copy — updates
   // in place; an acknowledged copy of an OLDER notification must not wind the
   // row back to a state the Condition has left.
   if (candidate.event_id == latest.event_id)
     return true;
-  const bool times_known =
-      !scada::IsNull(candidate.time) && !scada::IsNull(latest.time);
-  if (times_known && candidate.time != latest.time)
-    return candidate.time > latest.time;
-  // open62541 sends its Conditions' notifications with a null Time (measured
-  // 2026-11-30, though the fixture writes the Condition's Time first), so two
-  // of them tie. ReceiveTime is stamped by the same server as it receives each
-  // one (OPC UA Part 5 §6.4.2 BaseEventType,
-  // https://reference.opcfoundation.org/Core/Part5/v105/docs/6.4.2), so it
-  // keeps the server's order.
-  if (!scada::IsNull(candidate.receive_time) &&
-      !scada::IsNull(latest.receive_time) &&
-      candidate.receive_time != latest.receive_time) {
+  // Whether `field` orders the two: a null time is unknown, not the oldest.
+  const auto orders = [&](scada::Time scada::Event::* field) {
+    return !scada::IsNull(candidate.*field) && !scada::IsNull(latest.*field) &&
+           candidate.*field != latest.*field;
+  };
+  // A third-party server's Time may be missing from some of a Condition's
+  // notifications, and our proxy then fills it in from its own clock, so two
+  // Times may come from two clocks. ReceiveTime comes from one: each Server
+  // applies its own (OPC UA Part 5 §6.4.2 BaseEventType,
+  // https://reference.opcfoundation.org/Core/Part5/v105/docs/6.4.2).
+  const bool third_party = ack_scope == AckScope::kCondition;
+  if (third_party && orders(&scada::Event::receive_time))
     return candidate.receive_time > latest.receive_time;
-  }
-  // open62541 1.5 leaves ReceiveTime null as well, and Time on some
-  // notifications but not on others (measured 2026-12-27 at 1.5.11). A null
-  // time is unknown, not the oldest: read as the oldest, it hid a new alarm
-  // behind the notification that had enabled its Condition. A subscription
-  // delivers in order, so the one that arrived last is the newer.
-  if (!times_known)
+  if (orders(&scada::Event::time))
+    return candidate.time > latest.time;
+  if (orders(&scada::Event::receive_time))
+    return candidate.receive_time > latest.receive_time;
+  // open62541 1.5 leaves ReceiveTime null, and Time on some notifications but
+  // not on others (measured 2026-12-27 at 1.5.11). Read as the oldest, a null
+  // time hid a new alarm behind the notification that had enabled its
+  // Condition. A subscription delivers in order, so the one that arrived last
+  // is the newer.
+  if (scada::IsNull(candidate.time) || scada::IsNull(latest.time) ||
+      scada::IsNull(candidate.receive_time) ||
+      scada::IsNull(latest.receive_time)) {
     return true;
+  }
   // A third-party server's EventIds are hashes of its bytes, which order
   // nothing; ours grow.
   return candidate.event_id > latest.event_id;
