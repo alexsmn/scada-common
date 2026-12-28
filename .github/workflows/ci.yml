@@ -110,7 +110,7 @@ jobs:
     - name: Set up vcpkg
       uses: lukka/run-vcpkg@v11
       with:
-        vcpkgGitCommitId: '93ad765c7b66ab9ce97469ec23a90b15c3a14ee5'
+        vcpkgGitCommitId: 'd7d5eee2611cd25a114e65ac4d148738f206be81'
         runVcpkgInstall: false
 
     - name: Create the binary cache directory

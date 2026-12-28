@@ -3,7 +3,7 @@
   "name": "scada-common",
   "version-string": "2.6.0",
   "description": "Telecontrol SCADA - Shared libraries for client and server",
-  "builtin-baseline": "93ad765c7b66ab9ce97469ec23a90b15c3a14ee5",
+  "builtin-baseline": "d7d5eee2611cd25a114e65ac4d148738f206be81",
   "$consumes": [
     "core",
     "third_party/express",
