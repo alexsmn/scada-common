@@ -122,6 +122,9 @@ void ExpressionTimedData::CalculateValuesInRange(
       break;
 
     scada::Qualifier total_qualifier;
+    // When the last of the operands' outages was noticed: the formula held
+    // until then. Null if there is none.
+    scada::Time outage_time = scada::kNullTime;
     for (size_t i = 0; i < num_operands; ++i) {
       const std::span<const scada::DataValue> values =
           operands_[i]->GetValues();
@@ -131,20 +134,24 @@ void ExpressionTimedData::CalculateValuesInRange(
         item.value = values[next[i]];
         ++next[i];
       }
-      if (item.value.qualifier.bad())
-        total_qualifier.set_bad(true);
+      total_qualifier.InheritDoubt(item.value.qualifier);
+      if (item.value.qualifier.offline() &&
+          (scada::IsNull(outage_time) ||
+           item.value.server_timestamp > outage_time)) {
+        outage_time = item.value.server_timestamp;
+      }
     }
 
     // An operand with no value yet leaves the formula without one.
     scada::StatusOr<scada::Variant> total_value =
         expression_->CalculateStatus();
     if (total_value.ok() && !total_value->is_null()) {
-      // A recomputed historical sample has no server timestamp: kNullTime,
-      // not a default-constructed scada::Time (the Unix epoch).
+      // A recomputed historical sample has no server timestamp of its own:
+      // kNullTime, not a default-constructed scada::Time (the Unix epoch).
       // The insert may be rejected in favor of an existing value with the
       // same timestamp; that is data-dependent, not an invariant.
       buffer_.InsertOrUpdate(scada::DataValue{
-          std::move(*total_value), total_qualifier, time, scada::kNullTime});
+          std::move(*total_value), total_qualifier, time, outage_time});
     }
   }
 }
@@ -193,8 +200,7 @@ bool ExpressionTimedData::CalculateCurrent() {
     }
 
     // update flags
-    if (cur.qualifier.bad())
-      total_qualifier.set_bad(true);
+    total_qualifier.InheritDoubt(cur.qualifier);
   }
 
   scada::Variant total_value;

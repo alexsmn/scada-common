@@ -205,6 +205,35 @@ TEST_F(ExpressionTimedDataHistoryTest, AnOperandsLateSampleIsRecomputed) {
       ElementsAre(Pair(at(1), 21.0), Pair(at(2), 11.0), Pair(at(3), 13.0)));
 }
 
+// A graph shows the outage of an operand on the formula's line too.
+TEST_F(ExpressionTimedDataHistoryTest, AnOperandsOutageIsTheFormulasOutage) {
+  scada::DataValue offline = Sample(3, at(4));
+  offline.qualifier = scada::Qualifier::OFFLINE;
+  offline.server_timestamp = at(5);
+  a_->ReadHistory({Sample(1, at(1)), offline, Sample(6, at(7))},
+                  {from_, kTimedDataCurrentOnly});
+
+  std::vector<scada::DataValue> values{formula_->GetValues().begin(),
+                                       formula_->GetValues().end()};
+  const auto outage =
+      std::ranges::find(values, at(4), &scada::DataValue::source_timestamp);
+  ASSERT_NE(outage, values.end());
+  EXPECT_EQ(outage->qualifier, scada::Qualifier{scada::Qualifier::OFFLINE});
+  // When it was noticed: the formula held until then.
+  EXPECT_EQ(outage->server_timestamp, at(5));
+  EXPECT_EQ(values.back().qualifier, scada::Qualifier{});
+}
+
+TEST_F(ExpressionTimedDataHistoryTest, AStaleOperandMakesTheFormulaStale) {
+  const scada::Time now = scada::Now();
+  scada::DataValue stale = Sample(5, now);
+  stale.qualifier = scada::Qualifier::STALE;
+  a_->Change(stale);
+
+  EXPECT_EQ(formula_->GetDataValue().qualifier,
+            scada::Qualifier{scada::Qualifier::STALE});
+}
+
 // Closing every view drops the formula's history with it; a view opened again
 // gets it back, computed afresh, as a graph reopened on the same formula does.
 TEST(ExpressionTimedData, ItsHistoryComesBackWhenAViewOpensAgain) {
