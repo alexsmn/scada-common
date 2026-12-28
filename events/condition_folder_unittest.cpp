@@ -90,4 +90,25 @@ TEST(ConditionFolderTest, ANullTimeIsOrderedByReceiveTime) {
   EXPECT_EQ(current.message.text, u"Coolant low");
 }
 
+// open62541 1.5 dates the notification that enables a Condition and neither
+// Time nor ReceiveTime of the alarm that follows it. Unknown is not oldest:
+// the alarm arrived later, so it is the row's state, whichever EventId hash
+// is the greater.
+TEST(ConditionFolderTest, AnUndatedNotificationIsNewerThanWhatArrivedBefore) {
+  ConditionFolder folder{ConditionFolder::AckScope::kCondition};
+  const scada::NodeId condition{scada::String{"HighTemperature"}, 5};
+
+  scada::Event enabled = MakeNotification(900, condition, false, scada::Now());
+  enabled.receive_time = scada::kNullTime;
+  folder.Fold(enabled);
+
+  const scada::Event raised =
+      folder.Fold(MakeNotification(800, condition, true, scada::kNullTime));
+  EXPECT_TRUE(raised.active);
+
+  const scada::Event cleared =
+      folder.Fold(MakeNotification(700, condition, false, scada::kNullTime));
+  EXPECT_FALSE(cleared.active);
+}
+
 }  // namespace

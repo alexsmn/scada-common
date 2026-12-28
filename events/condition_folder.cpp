@@ -70,17 +70,30 @@ bool ConditionFolder::IsNewer(const scada::Event& candidate,
   // row back to a state the Condition has left.
   if (candidate.event_id == latest.event_id)
     return true;
-  if (candidate.time != latest.time)
+  const bool times_known =
+      !scada::IsNull(candidate.time) && !scada::IsNull(latest.time);
+  if (times_known && candidate.time != latest.time)
     return candidate.time > latest.time;
   // open62541 sends its Conditions' notifications with a null Time (measured
   // 2026-11-30, though the fixture writes the Condition's Time first), so two
   // of them tie. ReceiveTime is stamped by the same server as it receives each
   // one (OPC UA Part 5 §6.4.2 BaseEventType,
   // https://reference.opcfoundation.org/Core/Part5/v105/docs/6.4.2), so it
-  // keeps the server's order. A third-party server's EventIds are hashes of
-  // its bytes, which order nothing.
-  if (candidate.receive_time != latest.receive_time)
+  // keeps the server's order.
+  if (!scada::IsNull(candidate.receive_time) &&
+      !scada::IsNull(latest.receive_time) &&
+      candidate.receive_time != latest.receive_time) {
     return candidate.receive_time > latest.receive_time;
+  }
+  // open62541 1.5 leaves ReceiveTime null as well, and Time on some
+  // notifications but not on others (measured 2026-12-27 at 1.5.11). A null
+  // time is unknown, not the oldest: read as the oldest, it hid a new alarm
+  // behind the notification that had enabled its Condition. A subscription
+  // delivers in order, so the one that arrived last is the newer.
+  if (!times_known)
+    return true;
+  // A third-party server's EventIds are hashes of its bytes, which order
+  // nothing; ours grow.
   return candidate.event_id > latest.event_id;
 }
 
