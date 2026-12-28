@@ -47,6 +47,7 @@ DataItemType_Simulated,data_items
 DataItemType_StalePeriod,data_items
 DataItems,data_items
 DataItemsFolderType,data_items
+DeviceAlarmEventType,devices
 DeviceFrameEventType,devices
 DeviceFrameEventType_Cause,devices
 DeviceFrameEventType_Direction,devices
@@ -59,6 +60,7 @@ DeviceFrameEventType_TypeId,devices
 DeviceType,devices
 DeviceType_BytesIn,devices
 DeviceType_BytesOut,devices
+DeviceType_CommunicationAlarm,devices
 DeviceType_Disabled,devices
 DeviceType_Enabled,devices
 DeviceType_FrameCapture,devices
@@ -70,7 +72,10 @@ DeviceType_SyncClockCount,devices
 DeviceWatchEventType,devices
 Devices,devices
 DevicesFolderType,devices
+DiscreteAlarmStateDataType,data_items
+DiscreteAlarmStateDataType_EnumStrings,data_items
 DiscreteItemType,data_items
+DiscreteItemType_AlarmState,data_items
 DiscreteItemType_Inversion,data_items
 DisplayPropertyCategory,data_items
 FileDirectoryType,filesystem

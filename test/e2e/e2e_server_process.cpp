@@ -260,6 +260,12 @@ void ServerTier::Relaunch() {
 }
 
 #if !defined(_WIN32)
+bool ServerTier::Stop() {
+  SignalProcess(process_, SIGTERM);
+  return WaitUntil([this] { return !process_.IsRunning(); },
+                   std::chrono::seconds{30});
+}
+
 void ServerTier::Suspend() {
   SignalProcess(process_, SIGSTOP);
 }

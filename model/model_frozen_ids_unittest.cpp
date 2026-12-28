@@ -119,6 +119,10 @@ TEST(ModelFrozenIds, NodeIdValues) {
   EXPECT_EQ(devices::id::ModbusTransmissionItemType_Format.numeric_id(),
             15156u);
   EXPECT_EQ(devices::id::Iec60870DeviceType.numeric_id(), 331u);
+  // The optional alarms: a stored property (a column of every device table)
+  // and the event type it raises.
+  EXPECT_EQ(devices::id::DeviceType_CommunicationAlarm.numeric_id(), 15189u);
+  EXPECT_EQ(devices::id::DeviceAlarmEventType.numeric_id(), 15190u);
   EXPECT_EQ(devices::id::DeviceType_Interrogate.numeric_id(),
             133u);  // runtime method
   EXPECT_EQ(devices::id::TransmissionItemType_Address.numeric_id(), 225u);
@@ -209,6 +213,8 @@ TEST(ModelFrozenIds, NodeIdValues) {
   EXPECT_EQ(id::ScadaEventType_Value.numeric_id(), 441u);
   EXPECT_EQ(id::ScadaEventType_AckedUserId.numeric_id(), 447u);
   EXPECT_EQ(data_items::id::ItemAlarmEventType.numeric_id(), 448u);
+  // The alarm state of a discrete item, a column of DiscreteItemType.
+  EXPECT_EQ(data_items::id::DiscreteItemType_AlarmState.numeric_id(), 15188u);
   EXPECT_EQ(data_items::id::OperatorActionAuditEventType.numeric_id(), 449u);
   EXPECT_EQ(
       data_items::id::OperatorActionAuditEventType_AckedUserId.numeric_id(),

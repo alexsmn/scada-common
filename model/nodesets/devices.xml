@@ -54,6 +54,20 @@
     </References>
     <Value><uax:Boolean>true</uax:Boolean></Value>
   </UAVariable>
+  <!-- Whether losing communication with the device raises an alarm that stands
+       until communication is back. Off by default, so a site configured before
+       this property existed sees no new events. The event is a
+       DeviceAlarmEventType. -->
+  <UAVariable NodeId="ns=1;i=15189" BrowseName="CommunicationAlarm" SymbolicName="DeviceType_CommunicationAlarm" ParentNodeId="ns=1;i=115" DataType="Boolean">
+    <DisplayName Locale="ru">Тревога при потере связи</DisplayName>
+    <DisplayName Locale="en">Alarm on communication loss</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=115</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Boolean>false</uax:Boolean></Value>
+  </UAVariable>
   <UAVariable NodeId="ns=1;i=142" BrowseName="TransportString" SymbolicName="LinkType_Transport" ParentNodeId="ns=1;i=116" DataType="String">
     <DisplayName Locale="ru">Транспорт</DisplayName>
     <DisplayName Locale="en">Transport</DisplayName>
@@ -79,6 +93,18 @@
     </References>
     <Value><uax:String></uax:String></Value>
   </UAVariable>
+  <!-- An alarm of a device itself: communication with it is lost, or back
+       (OPC UA Part 9 §5.8.24.3 SystemOffNormalAlarmType is the standard
+       counterpart,
+       https://reference.opcfoundation.org/Core/Part9/v105/docs/5.8.24.3).
+       Subtypes ScadaEventType, not DeviceWatchEventType: the operator's
+       journal and alarm list leave the device watch stream out. -->
+  <UAObjectType NodeId="ns=1;i=15190" BrowseName="DeviceAlarmEventType" SymbolicName="DeviceAlarmEventType">
+    <DisplayName>DeviceAlarmEventType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">ns=1;i=440</Reference>
+    </References>
+  </UAObjectType>
   <UAObjectType NodeId="ns=1;i=15132" BrowseName="DeviceWatchEventType" SymbolicName="DeviceWatchEventType">
     <DisplayName>DeviceWatchEventType</DisplayName>
     <References>

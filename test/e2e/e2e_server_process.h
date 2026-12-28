@@ -152,6 +152,11 @@ class ServerTier {
   // responding without disconnecting, which a kill cannot produce. POSIX only.
   void Suspend();
   void Resume();
+
+  // Asks the process to stop (SIGTERM), as a service manager does, and waits
+  // for it to exit; false if it did not within the exit timeout. Unlike
+  // Terminate(), the server runs its shutdown. POSIX only.
+  bool Stop();
 #endif
 
   // Keeps the workspace on disk after the test for post-mortem inspection.

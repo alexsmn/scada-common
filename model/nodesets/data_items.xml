@@ -216,6 +216,45 @@
     </References>
     <Value><uax:Boolean>false</uax:Boolean></Value>
   </UAVariable>
+  <!-- Which state of a discrete item is its alarm state: 0 none (the default,
+       so an item configured before this property existed raises no alarm),
+       1 the alarm stands while the item is off, 2 while it is on. The
+       vocabulary is the OPC UA OffNormalAlarmType's NormalState turned round
+       (Part 9 §5.8.24.2,
+       https://reference.opcfoundation.org/Core/Part9/v105/docs/5.8.24.2): the
+       engineer names the alarm state, because "none" has to be expressible.
+       Compared after Inverted is applied. -->
+  <UADataType NodeId="ns=1;i=15186" BrowseName="DiscreteAlarmState" SymbolicName="DiscreteAlarmStateDataType">
+    <DisplayName Locale="ru">Аварийное состояние</DisplayName>
+    <DisplayName Locale="en">Alarm state</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=29</Reference>
+    </References>
+  </UADataType>
+  <UAVariable NodeId="ns=1;i=15187" BrowseName="EnumStrings" SymbolicName="DiscreteAlarmStateDataType_EnumStrings" ParentNodeId="ns=1;i=15186" DataType="LocalizedText" ValueRank="1">
+    <DisplayName>EnumStrings</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15186</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+    </References>
+    <Value>
+      <uax:ListOfLocalizedText>
+        <uax:LocalizedText><uax:Text>Нет</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>Отключено (0)</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText><uax:Text>Включено (1)</uax:Text></uax:LocalizedText>
+      </uax:ListOfLocalizedText>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15188" BrowseName="AlarmState" SymbolicName="DiscreteItemType_AlarmState" ParentNodeId="ns=1;i=72" DataType="ns=1;i=15186">
+    <DisplayName Locale="ru">Аварийное состояние</DisplayName>
+    <DisplayName Locale="en">Alarm state</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=72</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Int32>0</uax:Int32></Value>
+  </UAVariable>
   <UAReferenceType NodeId="ns=1;i=154" BrowseName="HasTsFormat" SymbolicName="HasTsFormat">
     <DisplayName Locale="ru">Параметры</DisplayName>
     <DisplayName Locale="en">Parameters</DisplayName>
