@@ -461,4 +461,31 @@
       <Reference ReferenceType="HasModellingRule">i=78</Reference>
     </References>
   </UAMethod>
+  <UAMethod NodeId="ns=1;i=15210" BrowseName="GetAlarmEmail" SymbolicName="HistoricalDatabaseType_GetAlarmEmail" ParentNodeId="ns=1;i=20">
+    <DisplayName Locale="ru">Получить настройки писем о тревогах</DisplayName>
+    <DisplayName Locale="en">Get alarm e-mail settings</DisplayName>
+    <Description>Only on the System database. Answers the settings of alarm e-mail as JSON, without the password, and the public key to encrypt a new password with. Described in scada-tier-historian/docs/alarm_email.md.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=20</Reference>
+      <Reference ReferenceType="HasModellingRule">i=80</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15211" BrowseName="SetAlarmEmail" SymbolicName="HistoricalDatabaseType_SetAlarmEmail" ParentNodeId="ns=1;i=20">
+    <DisplayName Locale="ru">Изменить настройки писем о тревогах</DisplayName>
+    <DisplayName Locale="en">Set alarm e-mail settings</DisplayName>
+    <Description>Only on the System database. Takes the settings as JSON (String) and the mail password encrypted with the key GetAlarmEmail answered (ByteString, empty to keep the password). Applies them at once. Answers JSON: the new revision, or the error.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=20</Reference>
+      <Reference ReferenceType="HasModellingRule">i=80</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15212" BrowseName="SendTestEmail" SymbolicName="HistoricalDatabaseType_SendTestEmail" ParentNodeId="ns=1;i=20">
+    <DisplayName Locale="ru">Отправить проверочное письмо</DisplayName>
+    <DisplayName Locale="en">Send a test letter</DisplayName>
+    <Description>Only on the System database. Sends a letter by the saved settings and answers as JSON what became of it for each recipient.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=20</Reference>
+      <Reference ReferenceType="HasModellingRule">i=80</Reference>
+    </References>
+  </UAMethod>
 </UANodeSet>

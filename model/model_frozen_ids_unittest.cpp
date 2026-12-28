@@ -248,6 +248,12 @@ TEST(ModelFrozenIds, NodeIdValues) {
   EXPECT_EQ(history::id::ReportType_Items.numeric_id(), 15162u);
   EXPECT_EQ(history::id::ReportType_Results.numeric_id(), 15181u);
   EXPECT_EQ(history::id::ReportType_Start.numeric_id(), 15185u);
+  EXPECT_EQ(history::id::HistoricalDatabaseType_GetAlarmEmail.numeric_id(),
+            15210u);
+  EXPECT_EQ(history::id::HistoricalDatabaseType_SetAlarmEmail.numeric_id(),
+            15211u);
+  EXPECT_EQ(history::id::HistoricalDatabaseType_SendTestEmail.numeric_id(),
+            15212u);
 
   // security::
   EXPECT_EQ(security::numeric_id::Users, 29u);
