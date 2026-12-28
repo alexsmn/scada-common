@@ -46,8 +46,7 @@ namespace scada::opcua_bridge {
 // core code can never silently leak its internal value onto the wire through
 // the default cast. The Good_* and Uncertain_* quality codes intentionally
 // share names and values on both sides; they are listed in
-// SCADA_OPCUA_STATUS_CODE_SAME below. Good_Manual is the exception: the
-// standard has a code for it, GoodLocalOverride.
+// SCADA_OPCUA_STATUS_CODE_SAME below.
 //
 // Every table here is checked for completeness at compile time: ToOpcua and
 // ToScada switch over their enum with no `default:` label, and
@@ -59,7 +58,6 @@ namespace scada::opcua_bridge {
 // A core code whose wire twin is already claimed by an entry here goes in
 // SCADA_OPCUA_STATUS_CODE_MAP_TO_WIRE below instead — see the note there.
 #define SCADA_OPCUA_STATUS_CODE_MAP(MAP)                                \
-  MAP(Good_Manual, Good_LocalOverride)                                  \
   MAP(Bad_WrongLoginCredentials, Bad_IdentityTokenRejected)             \
   MAP(Bad_UserIsAlreadyLoggedOn, Bad_UserIsAlreadyLoggedOn)             \
   MAP(Bad_UnsupportedProtocolVersion, Bad_ProtocolVersionUnsupported)   \
@@ -158,6 +156,7 @@ namespace scada::opcua_bridge {
   SAME(Good_Pending)                       \
   SAME(Good_Sporadic)                      \
   SAME(Good_Backup)                        \
+  SAME(Good_Manual)                        \
   SAME(Good_Simulated)                     \
   SAME(Uncertain)                          \
   SAME(Uncertain_DeviceFlag)               \

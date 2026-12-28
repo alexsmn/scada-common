@@ -284,12 +284,9 @@ TEST(ConversionTest, StatusCodeMapsToStandardOpcUaWireValue) {
 // The codes `Qualifier::ToStatus()` produces now reach standard OPC UA clients
 // as the DataValue StatusCode, so their wire values are pinned here.
 //
-// Good_Manual goes out as the standard GoodLocalOverride (OPC UA Part 8 §7.3
-// Data Access status codes,
-// https://reference.opcfoundation.org/Core/Part8/v105/docs/7.3). None of the
-// other SCADA quality subcodes is defined by the standard (verified against
-// `opcua/ua/ua_status_codes.h`, generated from the OPC Foundation table): a
-// conforming client therefore falls back to the severity bits rather
+// None of the SCADA quality subcodes is defined by the standard (verified
+// against `opcua/ua/ua_status_codes.h`, generated from the OPC Foundation
+// table): a conforming client therefore falls back to the severity bits rather
 // than misreading them as an unrelated standard code — the same rule the Bad
 // codes follow via the 0x2000+ vendor range. Severity is the load-bearing part
 // and is asserted explicitly.
@@ -317,7 +314,7 @@ TEST(ConversionTest, QualityProjectionWireValues) {
   EXPECT_EQ(severity(scada::StatusCode::Good_Sporadic), kGood);
   EXPECT_EQ(wire(scada::StatusCode::Good_Backup), 0x00030000u);
   EXPECT_EQ(severity(scada::StatusCode::Good_Backup), kGood);
-  EXPECT_EQ(wire(scada::StatusCode::Good_Manual), 0x00960000u);
+  EXPECT_EQ(wire(scada::StatusCode::Good_Manual), 0x00040000u);
   EXPECT_EQ(severity(scada::StatusCode::Good_Manual), kGood);
   EXPECT_EQ(wire(scada::StatusCode::Good_Simulated), 0x00050000u);
   EXPECT_EQ(severity(scada::StatusCode::Good_Simulated), kGood);
