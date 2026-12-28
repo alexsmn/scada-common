@@ -431,8 +431,11 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
            endpoint, enforce_permissions, single_owner_items,
            proxy_opcua_url = options.proxy_opcua_url,
            historize = options.historize_simulated_item,
-           collect_through_proxy =
-               options.collect_through_proxy](boost::json::object& json) {
+           collect_through_proxy = options.collect_through_proxy,
+           alarm_email =
+               options.historian_alarm_email](boost::json::object& json) {
+            if (!alarm_email.is_null())
+              json["alarmEmail"] = alarm_email;
             single_owner_items(json, /*owns_unassigned=*/false,
                                /*hide_unowned=*/true);
             EraseDrivers(json);

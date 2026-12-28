@@ -2,7 +2,7 @@
 
 #include "test/e2e/e2e_server_process.h"
 
-#include <boost/json/fwd.hpp>
+#include <boost/json/value.hpp>
 #include <gtest/gtest.h>
 
 #include <filesystem>
@@ -196,6 +196,9 @@ struct ClusterOptions {
   // config.json carries. Empty by default, so no CertificateManager runs.
   std::string certificate_manager_ca_certificate;
   std::string certificate_manager_ca_private_key;
+  // The historian's `alarmEmail` block (scada-tier-historian,
+  // docs/alarm_email.md). Null, the default, leaves it out.
+  boost::json::value historian_alarm_email;
 };
 
 // Owns the downstream tier processes of one cluster. Non-copyable and
