@@ -224,6 +224,40 @@ TEST_F(ExpressionTimedDataHistoryTest, AnOperandsOutageIsTheFormulasOutage) {
   EXPECT_EQ(values.back().qualifier, scada::Qualifier{});
 }
 
+// The current value comes first when a graph opens during an outage. It must
+// not move the beginning of the outage to the moment the graph was opened.
+TEST(ExpressionTimedData, ACurrentOutageKeepsTheTimeItWasNoticed) {
+  const scada::Time from = scada::Now() - std::chrono::hours{1};
+  const auto at = [&](int minutes) {
+    return from + std::chrono::minutes{minutes};
+  };
+  auto a = std::make_shared<TestTimedData>();
+  auto b = std::make_shared<TestTimedData>();
+  auto formula = std::make_shared<ExpressionTimedData>(
+      ParseExpression("a + b"), std::vector<std::shared_ptr<TimedData>>{a, b});
+  scada::DataValue offline_a = Sample(1, at(10));
+  offline_a.qualifier = scada::Qualifier::OFFLINE;
+  offline_a.server_timestamp = at(15);
+  scada::DataValue offline_b = Sample(2, at(20));
+  offline_b.qualifier = scada::Qualifier::OFFLINE;
+  offline_b.server_timestamp = at(25);
+  a->Change(offline_a);
+  b->Change(offline_b);
+  // Unknown since the first of the two outages.
+  EXPECT_EQ(formula->GetDataValue().server_timestamp, at(15));
+
+  ReadyCountingView view{*formula, {from, kTimedDataCurrentOnly}};
+  a->ReadHistory({Sample(1, at(1)), offline_a}, {from, kTimedDataCurrentOnly});
+  b->ReadHistory({Sample(2, at(2)), offline_b}, {from, kTimedDataCurrentOnly});
+
+  for (const scada::DataValue& value : formula->GetValues()) {
+    if (value.qualifier.offline()) {
+      EXPECT_EQ(value.server_timestamp, at(15));
+    }
+  }
+  EXPECT_TRUE(formula->GetValues().back().qualifier.offline());
+}
+
 TEST_F(ExpressionTimedDataHistoryTest, AStaleOperandMakesTheFormulaStale) {
   const scada::Time now = scada::Now();
   scada::DataValue stale = Sample(5, now);

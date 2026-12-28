@@ -83,6 +83,19 @@ scada::Time ExpressionTimedData::GetOperandsReadyFrom() const {
   return scada::IsNull(ready_from) ? kTimedDataCurrentOnly : ready_from;
 }
 
+namespace {
+
+// Adds an `operand` of a formula to the time the formula's outage was noticed,
+// null if there is none yet. The formula is unknown from the first of them on.
+void AddOutage(scada::Time& outage_time, const scada::DataValue& operand) {
+  if (!operand.qualifier.offline() || scada::IsNull(operand.server_timestamp))
+    return;
+  if (scada::IsNull(outage_time) || operand.server_timestamp < outage_time)
+    outage_time = operand.server_timestamp;
+}
+
+}  // namespace
+
 void ExpressionTimedData::CalculateValuesInRange(
     const scada::TimeRange& range) {
   scada::base::Check(!scada::IsNull(range.first));
@@ -122,8 +135,6 @@ void ExpressionTimedData::CalculateValuesInRange(
       break;
 
     scada::Qualifier total_qualifier;
-    // When the last of the operands' outages was noticed: the formula held
-    // until then. Null if there is none.
     scada::Time outage_time = scada::kNullTime;
     for (size_t i = 0; i < num_operands; ++i) {
       const std::span<const scada::DataValue> values =
@@ -135,11 +146,7 @@ void ExpressionTimedData::CalculateValuesInRange(
         ++next[i];
       }
       total_qualifier.InheritDoubt(item.value.qualifier);
-      if (item.value.qualifier.offline() &&
-          (scada::IsNull(outage_time) ||
-           item.value.server_timestamp > outage_time)) {
-        outage_time = item.value.server_timestamp;
-      }
+      AddOutage(outage_time, item.value);
     }
 
     // An operand with no value yet leaves the formula without one.
@@ -180,6 +187,7 @@ bool ExpressionTimedData::CalculateCurrent() {
   size_t num_operands = operands_.size();
 
   scada::Time max_update_time = scada::kNullTime;
+  scada::Time outage_time = scada::kNullTime;
   for (size_t i = 0; i < num_operands; ++i) {
     const auto& operand = *operands_[i];
 
@@ -201,6 +209,7 @@ bool ExpressionTimedData::CalculateCurrent() {
 
     // update flags
     total_qualifier.InheritDoubt(cur.qualifier);
+    AddOutage(outage_time, cur);
   }
 
   scada::Variant total_value;
@@ -213,7 +222,8 @@ bool ExpressionTimedData::CalculateCurrent() {
     max_update_time = now;
 
   scada::DataValue data_value{std::move(total_value), total_qualifier,
-                              max_update_time, now};
+                              max_update_time,
+                              scada::IsNull(outage_time) ? now : outage_time};
   return UpdateCurrent(data_value);
 }
 
