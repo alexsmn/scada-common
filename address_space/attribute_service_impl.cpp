@@ -126,7 +126,16 @@ scada::DataValue SyncAttributeServiceImpl::ReadNode(
     // UserRolePermissions: the caller's own effective role permissions, always
     // readable by the session (OPC UA Part 3 §5.2.10). Narrowed from the node's
     // RolePermissions override when it carries one, else from the defaults.
+    // The Roles themselves come from the router (ServiceContext::role_ids);
+    // without one, from the caller's rights.
     case scada::AttributeId::UserRolePermissions:
+      if (!context.role_ids().empty()) {
+        return scada::MakeReadResult(
+            scada::EncodeRolePermissions(scada::UserRolePermissionsFrom(
+                node.role_permissions() ? *node.role_permissions()
+                                        : scada::DefaultRolePermissions(),
+                context.role_ids())));
+      }
       return scada::MakeReadResult(scada::EncodeRolePermissions(
           node.role_permissions()
               ? scada::UserRolePermissionsFrom(*node.role_permissions(),

@@ -123,14 +123,6 @@ bool CanConnectTcp(int port) {
   }
 }
 
-std::string_view FixturePassword(std::string_view user) {
-  if (user == "root")
-    return "root-e2e-password";
-  if (user == "guest")
-    return "guest-e2e-password";
-  return {};
-}
-
 void GenerateConfigurationDatabase(const ServerProcessContext& context,
                                    const std::filesystem::path& workspace,
                                    std::optional<int> iec61850_port) {

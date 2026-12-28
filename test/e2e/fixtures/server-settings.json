@@ -9,10 +9,9 @@
   },
   "dataItems": {},
   "security": {
-    "_description": "The credential store rejects users without a provisioned credential, and no account may have an empty one, so set root's and the SQL-fixture guest account's (UserType id 12). FixturePassword (e2e_server_process.h) names the same two.",
-    "rootPassword": "root-e2e-password",
+    "_description": "The credential store rejects users without a provisioned credential, so seed the SQL-fixture guest account (UserType id 12) with an empty test password.",
     "provision": [
-      { "id": 12, "password": "guest-e2e-password" }
+      { "id": 12, "password": "" }
     ]
   },
   "sessions": {
