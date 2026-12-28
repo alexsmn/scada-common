@@ -186,6 +186,26 @@
     </References>
     <Value><uax:Int32>30000</uax:Int32></Value>
   </UAVariable>
+  <UAVariable NodeId="ns=1;i=15221" BrowseName="MaxReadCount" SymbolicName="ModbusDeviceType_MaxReadCount" ParentNodeId="ns=1;i=118" DataType="Int32">
+    <DisplayName Locale="ru">Адресов в запросе чтения, не более</DisplayName>
+    <DisplayName Locale="en">Max addresses per read request</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=118</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Int32>32</uax:Int32></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15222" BrowseName="MaxReadGap" SymbolicName="ModbusDeviceType_MaxReadGap" ParentNodeId="ns=1;i=118" DataType="Int32">
+    <DisplayName Locale="ru">Лишних адресов подряд в запросе чтения, не более</DisplayName>
+    <DisplayName Locale="en">Max unused addresses in a row per read request</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=118</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Int32>4</uax:Int32></Value>
+  </UAVariable>
   <UAVariable NodeId="ns=1;i=15220" BrowseName="MaxPollDelay" SymbolicName="ModbusDeviceType_MaxPollDelay" ParentNodeId="ns=1;i=118" DataType="Int32">
     <DisplayName Locale="ru">Допустимая задержка опроса, мс</DisplayName>
     <DisplayName Locale="en">Allowed polling delay, ms</DisplayName>
