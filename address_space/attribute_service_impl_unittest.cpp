@@ -6,6 +6,7 @@
 #include "scada/authorization.h"
 #include "scada/data_value.h"
 #include "scada/extension_object.h"
+#include "scada/role_permission_encoding.h"
 #include "scada/service_context.h"
 #include "scada/test/status_matchers.h"
 
@@ -294,6 +295,31 @@ TEST(AttributeServiceImpl, ServesUserRolePermissionsAndGatesRolePermissions) {
   const auto denied =
       read(scada::AttributeId::RolePermissions, scada::ServiceContext{});
   EXPECT_EQ(denied.status_code, scada::StatusCode::Bad_UserAccessDenied);
+}
+
+// Backlog 1241: an Engineer is not listed as an administrator, although both
+// Roles carry the Configure right.
+TEST(AttributeServiceImpl, UserRolePermissionsListsTheSessionsRoles) {
+  TestAddressSpace address_space;
+  const scada::NodeId engineer =
+      scada::WellKnownRoleId(scada::WellKnownRole::kEngineer);
+  const auto context = scada::ServiceContext{}
+                           .with_user_id(scada::NodeId{1, 1})
+                           .with_user_rights(scada::AccessRightBit(
+                               scada::AccessRight::kConfigure))
+                           .with_role_ids({engineer});
+  const std::vector<scada::ReadValueId> inputs{
+      {.node_id = address_space.kTestNode1Id,
+       .attribute_id = scada::AttributeId::UserRolePermissions}};
+
+  EXPECT_EQ(scada::DecodeRolePermissions(
+                address_space.sync_attribute_service_impl.Read(context, inputs)
+                    .at(0)
+                    .value),
+            (std::vector<scada::RolePermissionType>{
+                {.role_id = engineer,
+                 .permissions = scada::DefaultPermissionsForRole(
+                     scada::WellKnownRole::kEngineer)}}));
 }
 
 TEST(AttributeServiceImpl, PerNodeRolePermissionsOverride) {
