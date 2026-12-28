@@ -344,6 +344,9 @@ scada::DataValue ToScada(const opcua::DataValue& d) {
   out.source_timestamp = ToScada(d.source_timestamp);
   out.server_timestamp = ToScada(d.server_timestamp);
   out.status_code = ToScada(d.status_code);
+  // Neither encoding carries the qualifier, and its readers do not look at the
+  // status: without this the historian archives an offline value as a good one.
+  out.qualifier |= scada::Qualifier::FromStatusCode(out.status_code);
   return out;
 }
 

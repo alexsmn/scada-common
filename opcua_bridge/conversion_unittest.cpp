@@ -281,6 +281,23 @@ TEST(ConversionTest, StatusCodeMapsToStandardOpcUaWireValue) {
   EXPECT_EQ(wire(scada::StatusCode::Good), 0x00000000u);
 }
 
+// Neither encoding carries the qualifier, so an offline value arrives with the
+// quality in its status alone.
+TEST(ConversionTest, DataValueQualityIsRestoredFromTheStatus) {
+  opcua::DataValue received;
+  received.value = opcua::Variant{1.5};
+  received.status_code = opcua::StatusCode::Uncertain_Disconnected;
+  EXPECT_EQ(ToScada(received).qualifier,
+            scada::Qualifier{scada::Qualifier::OFFLINE});
+
+  received.status_code = opcua::StatusCode::Uncertain_NotUpdated;
+  EXPECT_EQ(ToScada(received).qualifier,
+            scada::Qualifier{scada::Qualifier::STALE});
+
+  received.status_code = opcua::StatusCode::Good;
+  EXPECT_EQ(ToScada(received).qualifier, scada::Qualifier{});
+}
+
 // The codes `Qualifier::ToStatus()` produces now reach standard OPC UA clients
 // as the DataValue StatusCode, so their wire values are pinned here.
 //

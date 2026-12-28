@@ -417,6 +417,12 @@ HistoryServiceAdapter::HistoryReadRaw(opcua::ServiceContext context,
   if (!result.ok()) {
     co_return ToOpcua(result.status());
   }
+  // The archive keeps the qualifier, which the encoding does not carry. A
+  // sample without a value is left alone: its status already says why.
+  for (scada::DataValue& value : result->values) {
+    if (!value.value.is_null())
+      value.status_code = scada::ReportedStatusCode(value);
+  }
   co_return ToOpcua(*result);
 }
 

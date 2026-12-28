@@ -836,6 +836,58 @@ TEST(ServerAdapterTest, DataChangeNotificationOfDeliveredValueStaysGood) {
   EXPECT_DOUBLE_EQ(notification->value.value.get<opcua::Double>(), 1.5);
 }
 
+// A HistoryService that returns the given samples.
+class SampleHistoryService : public scada::HistoryService {
+ public:
+  scada::CoStatusOr<scada::HistoryReadRawResult> HistoryReadRaw(
+      scada::ServiceContext,
+      scada::HistoryReadRawDetails) override {
+    co_return scada::HistoryReadRawResult{.values = values};
+  }
+
+  scada::CoStatusOr<scada::HistoryReadEventsResult> HistoryReadEvents(
+      scada::ServiceContext,
+      scada::NodeId,
+      scada::Time,
+      scada::Time,
+      scada::EventFilter) override {
+    co_return scada::HistoryReadEventsResult{};
+  }
+
+  std::vector<scada::DataValue> values;
+};
+
+// The archive keeps the quality as a qualifier, which no encoding carries.
+TEST(ServerAdapterTest, HistoryReadRawCarriesQualityAsStatus) {
+  const auto now = scada::Now();
+  SampleHistoryService fake;
+  fake.values = {{1.5, {}, now, now},
+                 {1.5, scada::Qualifier{scada::Qualifier::OFFLINE}, now, now},
+                 {1.5, scada::Qualifier{scada::Qualifier::STALE}, now, now},
+                 {scada::Variant{}, {}, now, now}};
+  HistoryServiceAdapter adapter{fake};
+
+  boost::asio::io_context io;
+  std::optional<opcua::StatusOr<opcua::HistoryReadRawResult>> result;
+  boost::asio::co_spawn(
+      io,
+      [&]() -> opcua::Awaitable<void> {
+        result = co_await adapter.HistoryReadRaw(
+            opcua::ServiceContext{}, opcua::HistoryReadRawDetails{});
+      },
+      boost::asio::detached);
+  io.run();
+
+  ASSERT_TRUE(result.has_value());
+  ASSERT_TRUE(result->ok());
+  const std::vector<opcua::DataValue>& values = (*result)->values;
+  ASSERT_EQ(values.size(), 4u);
+  EXPECT_EQ(values[0].status_code, opcua::StatusCode::Good);
+  EXPECT_EQ(values[1].status_code, opcua::StatusCode::Uncertain_Disconnected);
+  EXPECT_EQ(values[2].status_code, opcua::StatusCode::Uncertain_NotUpdated);
+  EXPECT_EQ(values[3].status_code, opcua::StatusCode::Good);
+}
+
 // A HistoryService that returns one event whose message holds every language
 // the server could say it in, the way a composed message is stored.
 class TwoLanguageHistoryService : public scada::HistoryService {
