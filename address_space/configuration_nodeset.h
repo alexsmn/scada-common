@@ -136,6 +136,17 @@ struct NodeSetChangesStatus {
   std::vector<NodeSetOperationStatus> references_to_delete;
 };
 
+// Settings of one tag that an import applying object types left alone, because
+// they were changed by hand (ADR 0019,
+// docs/adr/0019-object-types-as-templates.md).
+struct KeptTemplateSettings {
+  NodeId node_id;
+  // BrowseNames of properties and references; "DisplayName" for the name.
+  std::vector<std::string> settings;
+
+  bool operator==(const KeptTemplateSettings&) const = default;
+};
+
 // What a configuration import did with a change set — the vendor extension a
 // result document carries beside its UANodeSetChangesStatus.
 struct ConfigurationImportOutcome {
@@ -146,6 +157,8 @@ struct ConfigurationImportOutcome {
   // The configuration's version after the import, for the next one to name
   // as its base. Empty when nothing was committed.
   std::string version;
+  // What an import applying object types found changed by hand and kept.
+  std::vector<KeptTemplateSettings> kept_settings;
   NodeSetChangesStatus status;
 };
 
@@ -214,6 +227,13 @@ struct ImportResultSummary {
   std::vector<std::string> deleted;
   std::size_t references_added = 0;
   std::size_t references_deleted = 0;
+  // Settings changed by hand that applying object types left alone, by the
+  // tag's NodeId text.
+  struct KeptSettings {
+    std::string node_id;
+    std::vector<std::string> settings;
+  };
+  std::vector<KeptSettings> kept_settings;
   std::vector<Failure> failures;
 };
 

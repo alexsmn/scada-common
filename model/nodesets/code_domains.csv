@@ -296,3 +296,14 @@ ReportType_LastRunTime,history
 ReportType_LastRunStatus,history
 ReportType_NextRunTime,history
 ReportType_Start,history
+HasTemplate,data_items
+HasTemplateTag,data_items
+ObjectTemplateType,data_items
+ObjectTemplates,data_items
+ObjectTemplatesFolderType,data_items
+ObjectTemplatesFolderType_ObjectTemplatePlaceholder,data_items
+TemplateTagType,data_items
+ObjectTemplateType_TemplateTagPlaceholder,data_items
+TemplateTagType_Discrete,data_items
+TemplateTagType_Settings,data_items
+DataGroupType_TemplateParameters,data_items

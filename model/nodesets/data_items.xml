@@ -443,6 +443,7 @@
       <Reference ReferenceType="HasSubtype" IsForward="false">i=2365</Reference>
       <Reference ReferenceType="ns=1;i=150">ns=1;i=67</Reference>
       <Reference ReferenceType="ns=1;i=152">ns=1;i=20</Reference>
+      <Reference ReferenceType="ns=1;i=15239">ns=1;i=15234</Reference>
       <Reference ReferenceType="HasComponent">ns=1;i=461</Reference>
     </References>
   </UAVariableType>
@@ -649,6 +650,7 @@
     <References>
       <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
       <Reference ReferenceType="ns=1;i=328">ns=1;i=115</Reference>
+      <Reference ReferenceType="ns=1;i=15238">ns=1;i=15230</Reference>
     </References>
   </UAObjectType>
   <UAVariableType NodeId="ns=1;i=67" BrowseName="SimulationSignalType" SymbolicName="SimulationSignalType" DataType="BaseDataType">
@@ -791,5 +793,104 @@
       <Reference ReferenceType="HasTypeDefinition">ns=1;i=239</Reference>
       <Reference ReferenceType="HasModellingRule">i=11508</Reference>
     </References>
+  </UAVariable>
+  <!-- Object types as templates of ordinary tags (ADR 0019,
+       docs/adr/0019-object-types-as-templates.md). An ObjectTemplateType row
+       is a type an engineer describes once; its TemplateTagType children are
+       the tags every object of that type gets. Neither is live: nothing polls,
+       archives or raises alarms on a template tag. An object is an ordinary
+       DataGroupType row holding a HasTemplate reference, and its tags are
+       ordinary data items holding a HasTemplateTag reference. -->
+  <UAReferenceType NodeId="ns=1;i=15238" BrowseName="HasTemplate" SymbolicName="HasTemplate">
+    <DisplayName Locale="ru">Тип объекта</DisplayName>
+    <DisplayName Locale="en">Object type</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=32</Reference>
+    </References>
+  </UAReferenceType>
+  <UAReferenceType NodeId="ns=1;i=15239" BrowseName="HasTemplateTag" SymbolicName="HasTemplateTag">
+    <DisplayName Locale="ru">Тег типа</DisplayName>
+    <DisplayName Locale="en">Type tag</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=32</Reference>
+    </References>
+  </UAReferenceType>
+  <UAObjectType NodeId="ns=1;i=15230" BrowseName="ObjectTemplateType" SymbolicName="ObjectTemplateType">
+    <DisplayName Locale="ru">Тип объекта</DisplayName>
+    <DisplayName Locale="en">Object type</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
+    </References>
+  </UAObjectType>
+  <UAObject NodeId="ns=1;i=15231" BrowseName="ObjectTemplates" SymbolicName="ObjectTemplates" ParentNodeId="i=85">
+    <DisplayName Locale="ru">Типы объектов</DisplayName>
+    <DisplayName Locale="en">Object types</DisplayName>
+    <References>
+      <Reference ReferenceType="Organizes" IsForward="false">i=85</Reference>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=15232</Reference>
+    </References>
+  </UAObject>
+  <UAObjectType NodeId="ns=1;i=15232" BrowseName="ObjectTemplatesFolderType" SymbolicName="ObjectTemplatesFolderType">
+    <DisplayName Locale="ru">ObjectTemplatesFolderType</DisplayName>
+    <DisplayName Locale="en">ObjectTemplatesFolderType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=61</Reference>
+    </References>
+  </UAObjectType>
+  <UAObject NodeId="ns=1;i=15233" BrowseName="&lt;ObjectTemplate&gt;" SymbolicName="ObjectTemplatesFolderType_ObjectTemplatePlaceholder" ParentNodeId="ns=1;i=15232">
+    <DisplayName>&lt;ObjectTemplate&gt;</DisplayName>
+    <References>
+      <Reference ReferenceType="Organizes" IsForward="false">ns=1;i=15232</Reference>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=15230</Reference>
+      <Reference ReferenceType="HasModellingRule">i=11508</Reference>
+    </References>
+  </UAObject>
+  <UAObjectType NodeId="ns=1;i=15234" BrowseName="TemplateTagType" SymbolicName="TemplateTagType">
+    <DisplayName Locale="ru">Тег типа</DisplayName>
+    <DisplayName Locale="en">Type tag</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
+    </References>
+  </UAObjectType>
+  <UAObject NodeId="ns=1;i=15235" BrowseName="&lt;TemplateTag&gt;" SymbolicName="ObjectTemplateType_TemplateTagPlaceholder" ParentNodeId="ns=1;i=15230">
+    <DisplayName>&lt;TemplateTag&gt;</DisplayName>
+    <References>
+      <Reference ReferenceType="Organizes" IsForward="false">ns=1;i=15230</Reference>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=15234</Reference>
+      <Reference ReferenceType="HasModellingRule">i=11508</Reference>
+    </References>
+  </UAObject>
+  <UAVariable NodeId="ns=1;i=15236" BrowseName="Discrete" SymbolicName="TemplateTagType_Discrete" ParentNodeId="ns=1;i=15234" DataType="Boolean">
+    <DisplayName Locale="ru">Дискретный</DisplayName>
+    <DisplayName Locale="en">Discrete</DisplayName>
+    <Description>Whether the tag is a DiscreteItemType; an AnalogItemType otherwise. Fixed once the tag exists.</Description>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15234</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Boolean>false</uax:Boolean></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15237" BrowseName="Settings" SymbolicName="TemplateTagType_Settings" ParentNodeId="ns=1;i=15234" DataType="String">
+    <DisplayName Locale="ru">Настройки</DisplayName>
+    <DisplayName Locale="en">Settings</DisplayName>
+    <Description>A JSON object of the tag settings, by the BrowseName of the property or reference of the tag type. Values are strings; {name}, {device} and {address+N} are filled in for each object.</Description>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15234</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:String></uax:String></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15240" BrowseName="TemplateParameters" SymbolicName="DataGroupType_TemplateParameters" ParentNodeId="ns=1;i=62" DataType="String">
+    <DisplayName Locale="ru">Параметры типа</DisplayName>
+    <DisplayName Locale="en">Type parameters</DisplayName>
+    <Description>A JSON object of what this object was created from its type with: name, device, address.</Description>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=62</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:String></uax:String></Value>
   </UAVariable>
 </UANodeSet>

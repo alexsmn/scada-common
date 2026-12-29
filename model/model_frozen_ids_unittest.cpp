@@ -68,7 +68,9 @@ TEST(ModelFrozenIds, NamespaceShortNames) {
                                                    "HISTORICAL_CONFIG",
                                                    "USER_EXTENSION",
                                                    "GDS",
-                                                   "REPORT"};
+                                                   "REPORT",
+                                                   "OBJECT_TEMPLATE",
+                                                   "TEMPLATE_TAG"};
   ASSERT_EQ(std::size(kExpected), NamespaceIndexes::END);
   for (NamespaceIndex i = 0; i != NamespaceIndexes::END; ++i)
     EXPECT_EQ(GetNamespaceName(i), kExpected[i]) << "namespace index " << i;
@@ -91,7 +93,9 @@ TEST(ModelFrozenIds, NamespaceIndices) {
   // CertificateManager (docs/server/inter-tier-opcua-security.md).
   EXPECT_EQ(NamespaceIndexes::GDS, 35);
   EXPECT_EQ(NamespaceIndexes::REPORT, 36);
-  EXPECT_EQ(NamespaceIndexes::END, 37);
+  EXPECT_EQ(NamespaceIndexes::OBJECT_TEMPLATE, 37);
+  EXPECT_EQ(NamespaceIndexes::TEMPLATE_TAG, 38);
+  EXPECT_EQ(NamespaceIndexes::END, 39);
 }
 
 // Representative node-id values spanning every domain. These are stored in
@@ -220,6 +224,16 @@ TEST(ModelFrozenIds, NodeIdValues) {
   // i=56) — the NS0 ids are core constants, not model-generated.
   EXPECT_EQ(history::id::HistoricalDataConfigurationType.numeric_id(), 368u);
   EXPECT_EQ(history::id::HistoricalDataConfigurations.numeric_id(), 369u);
+  // Object types as templates of tags (ADR 0019).
+  EXPECT_EQ(data_items::id::ObjectTemplateType.numeric_id(), 15230u);
+  EXPECT_EQ(data_items::id::ObjectTemplates.numeric_id(), 15231u);
+  EXPECT_EQ(data_items::id::TemplateTagType.numeric_id(), 15234u);
+  EXPECT_EQ(data_items::id::TemplateTagType_Discrete.numeric_id(), 15236u);
+  EXPECT_EQ(data_items::id::TemplateTagType_Settings.numeric_id(), 15237u);
+  EXPECT_EQ(data_items::id::HasTemplate.numeric_id(), 15238u);
+  EXPECT_EQ(data_items::id::HasTemplateTag.numeric_id(), 15239u);
+  EXPECT_EQ(data_items::id::DataGroupType_TemplateParameters.numeric_id(),
+            15240u);
   // Scheduled reports (ADR 0017).
   EXPECT_EQ(history::id::ReportType.numeric_id(), 15158u);
   EXPECT_EQ(history::id::Reports.numeric_id(), 15159u);
@@ -246,7 +260,7 @@ TEST(ModelFrozenIds, NodeIdValues) {
 // index every stored row NodeId carries. Both sides of each pair are persisted
 // in configuration databases, so the association is frozen too.
 TEST(ModelFrozenIds, ConfigTableRegistry) {
-  ASSERT_EQ(std::size(model::kConfigTables), 22u);
+  ASSERT_EQ(std::size(model::kConfigTables), 24u);
 
   const auto expect_entry =
       [](const model::ConfigTableEntry& entry, const NodeId& type_definition_id,
@@ -313,6 +327,10 @@ TEST(ModelFrozenIds, ConfigTableRegistry) {
                NamespaceIndexes::USER_EXTENSION, "security", "dedicated");
   expect_entry(tables[21], history::id::ReportType, NamespaceIndexes::REPORT,
                "history", "dedicated");
+  expect_entry(tables[22], data_items::id::ObjectTemplateType,
+               NamespaceIndexes::OBJECT_TEMPLATE, "data_items", "dedicated");
+  expect_entry(tables[23], data_items::id::TemplateTagType,
+               NamespaceIndexes::TEMPLATE_TAG, "data_items", "dedicated");
 
   ASSERT_EQ(std::size(model::kConfigTableGroups), 6u);
   EXPECT_EQ(model::kConfigTableGroups[0], "data_items");

@@ -459,6 +459,15 @@ StatusOr<std::vector<NodeState>> ReadNodes(pugi::xml_node container,
 
 // --- Changes ----------------------------------------------------------------
 
+// The settings a `Kept` element of an import's result lists.
+std::vector<std::string> ReadKeptSettings(pugi::xml_node element) {
+  std::vector<std::string> settings;
+  for (pugi::xml_node setting : element.children("Setting")) {
+    settings.emplace_back(setting.text().as_string());
+  }
+  return settings;
+}
+
 void UseReferenceChange(const NodeSetReferenceChange& change,
                         NamespaceTable& namespaces) {
   namespaces.Use(change.source.namespace_index());
@@ -676,6 +685,11 @@ StatusOr<std::string> WriteConfigurationNodeSetChanges(
   for (const auto& change : changes.references_to_delete) {
     UseReferenceChange(change, namespaces);
   }
+  if (changes.outcome) {
+    for (const auto& kept : changes.outcome->kept_settings) {
+      namespaces.Use(kept.node_id.namespace_index());
+    }
+  }
   if (!namespaces.Assign()) {
     return StatusCode::Bad_WrongNodeId;
   }
@@ -716,6 +730,14 @@ StatusOr<std::string> WriteConfigurationNodeSetChanges(
     if (!outcome.version.empty()) {
       import_info.append_attribute("Version").set_value(
           outcome.version.c_str());
+    }
+    for (const KeptTemplateSettings& kept : outcome.kept_settings) {
+      pugi::xml_node element = import_info.append_child("Kept");
+      element.append_attribute("Node").set_value(
+          LocalNodeIdText(kept.node_id, namespaces).c_str());
+      for (const std::string& setting : kept.settings) {
+        element.append_child("Setting").text().set(setting.c_str());
+      }
     }
     AppendChangesStatus(extensions.append_child("Extension"), outcome.status);
   }
@@ -794,6 +816,16 @@ StatusOr<ConfigurationNodeSetChanges> ReadConfigurationNodeSetChanges(
     result.outcome->committed = import_info.attribute("Committed").as_bool();
     result.outcome->dry_run = import_info.attribute("DryRun").as_bool();
     result.outcome->version = import_info.attribute("Version").as_string();
+    for (pugi::xml_node element : import_info.children("Kept")) {
+      const auto node_id =
+          ParseNodeIdText(element.attribute("Node").as_string(),
+                          context->namespaces, context->aliases);
+      if (!node_id) {
+        return StatusCode::Bad_WrongNodeId;
+      }
+      result.outcome->kept_settings.push_back(
+          {.node_id = *node_id, .settings = ReadKeptSettings(element)});
+    }
   }
 
   auto nodes = ReadNodes(root.child("NodesToAdd"), *context, names);
@@ -893,6 +925,11 @@ StatusOr<ImportResultSummary> ReadImportResultSummary(std::string_view xml) {
     summary.committed = import_info.attribute("Committed").as_bool();
     summary.dry_run = import_info.attribute("DryRun").as_bool();
     summary.version = import_info.attribute("Version").as_string();
+    for (pugi::xml_node element : import_info.children("Kept")) {
+      summary.kept_settings.push_back(
+          {.node_id = element.attribute("Node").as_string(),
+           .settings = ReadKeptSettings(element)});
+    }
   }
 
   const std::vector<std::string> nodes_to_add =

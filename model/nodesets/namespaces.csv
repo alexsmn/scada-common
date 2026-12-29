@@ -36,3 +36,5 @@ index,const_name,db_name,row_type,config_group,group_kind
 34,USER_EXTENSION,USER_EXTENSION,UserExtensionType,security,dedicated
 35,GDS,GDS,,certificate_manager,module
 36,REPORT,REPORT,ReportType,history,dedicated
+37,OBJECT_TEMPLATE,OBJECT_TEMPLATE,ObjectTemplateType,data_items,dedicated
+38,TEMPLATE_TAG,TEMPLATE_TAG,TemplateTagType,data_items,dedicated

@@ -34,6 +34,7 @@ module;
 #include "common/node_state.h"
 #include "common/node_state_reader.h"
 #include "common/node_state_util.h"
+#include "common/object_template.h"
 #include "common/report_table.h"
 #include "common/scada_expression.h"
 #include "common/sync_attribute_service.h"

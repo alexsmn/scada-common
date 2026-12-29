@@ -105,6 +105,10 @@ std::vector<std::string> GetCanonicalNamespaceUris() {
   uris[NamespaceIndexes::GDS] = "http://opcfoundation.org/UA/GDS/";
   uris[NamespaceIndexes::REPORT] =
       "http://telecontrol.ru/opcua/history/ReportType";
+  uris[NamespaceIndexes::OBJECT_TEMPLATE] =
+      "http://telecontrol.ru/opcua/data_items/ObjectTemplateType";
+  uris[NamespaceIndexes::TEMPLATE_TAG] =
+      "http://telecontrol.ru/opcua/data_items/TemplateTagType";
   return uris;
 }
 
