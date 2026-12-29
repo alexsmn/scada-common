@@ -155,7 +155,8 @@ struct ConfigurationImportOutcome {
   bool committed = false;
   bool dry_run = false;
   // The configuration's version after the import, for the next one to name
-  // as its base. Empty when nothing was committed.
+  // as its base; of a dry run, the version it was tried against. Over the scope
+  // the document names, and empty when it names none or nothing was committed.
   std::string version;
   // What an import applying object types found changed by hand and kept.
   std::vector<KeptTemplateSettings> kept_settings;
@@ -218,7 +219,8 @@ struct ImportResultSummary {
 
   bool committed = false;
   bool dry_run = false;
-  // The configuration's version after a committed import.
+  // The configuration's version after a committed import, or the one a dry run
+  // was tried against.
   std::string version;
   // Nodes created, changed in place (deleted and added in one document, the
   // Part 6 §F.16 replace idiom) and deleted.

@@ -711,7 +711,7 @@ StatusOr<std::string> WriteConfigurationNodeSetChanges(
   AppendNamespaceUris(root, namespaces, namespace_uris);
 
   pugi::xml_node extensions = root.append_child("Extensions");
-  if (!changes.version.empty()) {
+  if (!changes.version.empty() || !changes.scope.empty()) {
     pugi::xml_node export_info = extensions.append_child("Extension")
                                      .append_child("ConfigurationExport");
     export_info.append_attribute("xmlns").set_value(kExportXmlns);

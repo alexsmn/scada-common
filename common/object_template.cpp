@@ -9,6 +9,7 @@
 #include <boost/json/parse.hpp>
 #include <boost/json/serialize.hpp>
 
+#include <cmath>
 #include <limits>
 
 namespace scada {
@@ -181,7 +182,9 @@ StatusOr<Variant> ParseTemplateValue(std::string_view text,
       return Variant{node_id};
     }
     case Variant::DOUBLE:
-      if (const auto number = ParseNumber<double>(text)) {
+      // A NaN never equals itself, so it would always look changed by hand.
+      if (const auto number = ParseNumber<double>(text);
+          number && std::isfinite(*number)) {
         return Variant{*number};
       }
       return StatusCode::Bad_WrongTypeId;
