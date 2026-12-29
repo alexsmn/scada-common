@@ -140,4 +140,13 @@
       <Reference ReferenceType="HasModellingRule">i=78</Reference>
     </References>
   </UAVariable>
+  <UAVariable NodeId="ns=1;i=15241" BrowseName="AlarmSoundByDefault" SymbolicName="AlarmSoundByDefault" ParentNodeId="i=2295" DataType="Boolean">
+    <DisplayName Locale="ru">Звук тревог по умолчанию</DisplayName>
+    <DisplayName Locale="en">Alarm sound by default</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">i=2295</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+    </References>
+    <Value><uax:Boolean>false</uax:Boolean></Value>
+  </UAVariable>
 </UANodeSet>

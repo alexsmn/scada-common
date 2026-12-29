@@ -311,3 +311,4 @@ ObjectTemplateType_TemplateTagPlaceholder,data_items
 TemplateTagType_Discrete,data_items
 TemplateTagType_Settings,data_items
 DataGroupType_TemplateParameters,data_items
+AlarmSoundByDefault,scada

@@ -144,6 +144,9 @@
     <AttributeValue type="Empty" />
     <Reference type="NS0.40" forward="true" target="NS0.68" targetClass="VariableType" />
   </Node>
+  <Node id="NS0.2295" class="Object" typeDefinition="NS0.58" parent="NS0.2253" parentReference="NS0.47" browseName="VendorServerInfo" displayName="VendorServerInfo">
+    <Reference type="NS0.40" forward="true" target="NS0.58" targetClass="ObjectType" />
+  </Node>
   <Node id="NS0.2268" class="Object" typeDefinition="NS0.58" parent="NS0.2253" parentReference="NS0.47" browseName="ServerCapabilities" displayName="ServerCapabilities">
     <Reference type="NS0.40" forward="true" target="NS0.58" targetClass="ObjectType" />
   </Node>

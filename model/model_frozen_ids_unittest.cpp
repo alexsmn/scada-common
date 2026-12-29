@@ -234,6 +234,8 @@ TEST(ModelFrozenIds, NodeIdValues) {
   EXPECT_EQ(data_items::id::HasTemplateTag.numeric_id(), 15239u);
   EXPECT_EQ(data_items::id::DataGroupType_TemplateParameters.numeric_id(),
             15240u);
+  // What a server tells web clients about the alarm tone.
+  EXPECT_EQ(id::AlarmSoundByDefault.numeric_id(), 15241u);
   // Scheduled reports (ADR 0017).
   EXPECT_EQ(history::id::ReportType.numeric_id(), 15158u);
   EXPECT_EQ(history::id::Reports.numeric_id(), 15159u);
