@@ -10,7 +10,10 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <set>
+#include <sstream>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 #include <utility>
@@ -41,6 +44,40 @@ const std::string_view kStripDataItemRowsSql =
 namespace {
 
 constexpr auto kClusterStartTimeout = 30s;
+
+// True once a log file in `log_dir` has a line with `connected` for the same
+// endpoint as an earlier line with `announced`. The proxy logs both with
+// "Endpoint = <url>", and it also connects to servers it was configured with,
+// so the `connected` line alone does not name the announced one.
+bool IsAnnouncedDownstreamConnected(const std::filesystem::path& log_dir,
+                                    std::string_view announced,
+                                    std::string_view connected) {
+  constexpr std::string_view kEndpointMarker = "Endpoint = ";
+  std::error_code ec;
+  if (!std::filesystem::exists(log_dir, ec))
+    return false;
+
+  for (const auto& entry : std::filesystem::directory_iterator{log_dir, ec}) {
+    if (!entry.is_regular_file())
+      continue;
+    std::istringstream log{ReadFileOrEmpty(entry.path())};
+    std::set<std::string> endpoints;
+    for (std::string line; std::getline(log, line);) {
+      const size_t marker = line.find(kEndpointMarker);
+      if (marker == std::string::npos)
+        continue;
+      const size_t begin = marker + kEndpointMarker.size();
+      const std::string endpoint =
+          line.substr(begin, line.find_first_of(" \r", begin) - begin);
+      if (line.find(announced) != std::string::npos)
+        endpoints.insert(endpoint);
+      else if (line.find(connected) != std::string::npos &&
+               endpoints.contains(endpoint))
+        return true;
+    }
+  }
+  return false;
+}
 
 // The file-instance namespace the proxy claims to the file store, and the
 // FileSystem root object it anchors top-level AddNodes with. See
@@ -942,24 +979,26 @@ void ConfigureProxyRole(boost::json::object& server_json,
 
   if (!WaitUntil(
           [&proxy_log_dir] {
-            return ContainsInDirectory(proxy_log_dir,
-                                       "Aggregating registered downstream");
+            return IsAnnouncedDownstreamConnected(
+                proxy_log_dir, "Aggregating registered downstream",
+                "Aggregated server connected");
           },
           timeout)) {
     return ::testing::AssertionFailure()
            << "the proxy never aggregated the RegisterServer-registered modbus "
-              "edge; see the proxy log in "
+              "edge, or never connected to it; see the proxy log in "
            << proxy_log_dir;
   }
 
   if (!WaitUntil(
           [&proxy_log_dir] {
-            return ContainsInDirectory(proxy_log_dir, "Linked historian");
+            return ContainsInDirectory(proxy_log_dir,
+                                       "Linked historian connected");
           },
           timeout)) {
     return ::testing::AssertionFailure()
-           << "the proxy never linked the HD-registered historian; see the "
-              "proxy log in "
+           << "the proxy never linked the HD-registered historian, or never "
+              "connected to it; see the proxy log in "
            << proxy_log_dir;
   }
 

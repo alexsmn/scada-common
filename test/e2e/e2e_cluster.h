@@ -277,8 +277,10 @@ struct ProxyRoleOptions {
 void ConfigureProxyRole(boost::json::object& server_json,
                         const ProxyRoleOptions& options);
 
-// Blocks until the proxy's log shows it has aggregated the
-// RegisterServer-registered edge and linked the RegisterServer2 "HD" historian.
+// Blocks until the proxy's log shows it is connected to the
+// RegisterServer-registered edge and to the RegisterServer2 "HD" historian. The
+// lines that announce them come earlier, and a request between the two reaches
+// neither.
 // Both registrants retry every 10 s and the proxy reconciles every 2 s, so a
 // request issued right after startup would otherwise race the downstream coming
 // up. Returns a failure naming the log directory on timeout.
