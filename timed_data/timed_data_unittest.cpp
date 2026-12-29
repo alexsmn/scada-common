@@ -323,6 +323,63 @@ TEST_F(TimedDataTest, StoredFormulaResolvesThroughTheConnection) {
   EXPECT_EQ(rewritten_spec.current().value, 43);
 }
 
+// A graph line's path as another client of the same profile writes it: loaded
+// (`FormulaReferencesFromStored`), it names the node, and saved again it is the
+// same text. The forms are a model namespace's short name, with a numeric and
+// a string identifier, and a foreign namespace's URI, braced for both.
+TEST_F(TimedDataTest, AnotherClientsGraphPathsResolveAndRoundTrip) {
+  const auto plant_uri =
+      [](scada::NamespaceIndex index) -> std::optional<std::string> {
+    if (index == kPlantNamespaceIndex)
+      return "urn:plant";
+    return std::nullopt;
+  };
+  struct Case {
+    std::string_view path;
+    scada::NodeId node_id;
+  };
+  const Case kCases[] = {
+      {"TS.1", kDataItemId},
+      {"NS0.2258", scada::NodeId{2258u}},
+      {"{IEC_DEV.1!5}",
+       scada::NodeId{std::string{"1!5"},
+                     scada::NamespaceIndexes::IEC60870_DEVICE}},
+      {"{TS.\u041d\u0430\u0441\u043e\u0441 1}",
+       scada::NodeId{std::string{"\u041d\u0430\u0441\u043e\u0441 1"},
+                     scada::NamespaceIndexes::TS}},
+      // A string identifier that reads as a number has no short name.
+      {"{nsu=http://telecontrol.ru/opcua/data_items/DiscreteItemType;s=5}",
+       scada::NodeId{std::string{"5"}, scada::NamespaceIndexes::TS}},
+      {"{nsu=urn:plant;s=Plant.Temperature}", kPlantNodeId},
+      {"{nsu=urn:plant;i=5}", scada::NodeId{5u, kPlantNamespaceIndex}},
+      // A braced name ends at the first closing brace, so may hold an opening one.
+      {"{nsu=urn:plant;s=a{b}",
+       scada::NodeId{std::string{"a{b"}, kPlantNamespaceIndex}},
+      {"{TS.a{b}",
+       scada::NodeId{std::string{"a{b"}, scada::NamespaceIndexes::TS}},
+  };
+  for (const Case& c : kCases) {
+    SCOPED_TRACE(c.path);
+    const std::string loaded =
+        FormulaReferencesFromStored(c.path, PlantNamespaceIndex);
+    EXPECT_EQ(GetFormulaSingleNodeId(loaded, PlantNamespaceIndex), c.node_id);
+    EXPECT_EQ(FormulaReferencesToStored(loaded, plant_uri), c.path);
+  }
+
+  // The two nodes this fixture serves connect as a graph's line does.
+  node_value_variable_->ForwardData(scada::MakeReadResult(true));
+  plant_value_variable_->ForwardData(scada::MakeReadResult(42));
+  TimedDataSpec item{service_, "TS.1"};
+  TimedDataSpec plant{service_, FormulaReferencesFromStored(
+                                    "{nsu=urn:plant;s=Plant.Temperature}",
+                                    PlantNamespaceIndex)};
+  Drain(executor_);
+  EXPECT_EQ(item.node_id(), kDataItemId);
+  EXPECT_TRUE(item.connected());
+  EXPECT_EQ(plant.node_id(), kPlantNodeId);
+  EXPECT_EQ(plant.current().value, 42);
+}
+
 // Our own namespaces resolve by URI too, through the canonical table, which
 // the connection's lookup does not have to answer for.
 TEST_F(TimedDataTest, CanonicalNamespaceUriReferenceResolves) {
