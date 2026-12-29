@@ -369,4 +369,18 @@
     <AttributeValue type="Double">60000</AttributeValue>
     <Reference type="NS0.40" forward="true" target="NS0.68" targetClass="VariableType" />
   </Node>
+  <!-- The same for object types, their objects and tags alone (ADR 0019), which
+       an Engineer may change. It exports nothing. It is in the namespace of the
+       object types, which every proxy already routes to the configuration
+       server. -->
+  <Node id="OBJECT_TEMPLATE.ObjectTypesTransfer" class="Object" typeDefinition="NS0.15744" parent="NS0.85" parentReference="NS0.35" browseName="ObjectTypesTransfer" displayName="ObjectTypesTransfer">
+    <Reference type="NS0.40" forward="true" target="NS0.15744" targetClass="ObjectType" />
+    <Reference type="NS0.47" forward="true" target="NS0.15746" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="NS0.15749" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="NS0.15751" targetClass="Method" />
+  </Node>
+  <Node id="OBJECT_TEMPLATE.ObjectTypesTransfer!ClientProcessingTimeout" class="Variable" typeDefinition="NS0.68" parent="OBJECT_TEMPLATE.ObjectTypesTransfer" parentReference="NS0.46" browseName="ClientProcessingTimeout" displayName="ClientProcessingTimeout" dataType="NS0.290">
+    <AttributeValue type="Double">60000</AttributeValue>
+    <Reference type="NS0.40" forward="true" target="NS0.68" targetClass="VariableType" />
+  </Node>
 </AddressSpace>
