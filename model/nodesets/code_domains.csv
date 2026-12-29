@@ -337,3 +337,6 @@ AnalogFormats,data_items
 AnalogFormatsFolderType,data_items
 AnalogFormatsFolderType_AnalogFormatPlaceholder,data_items
 HasAnalogFormat,data_items
+HistoricalDatabaseType_GetAlarmSms,history
+HistoricalDatabaseType_SetAlarmSms,history
+HistoricalDatabaseType_SendTestSms,history

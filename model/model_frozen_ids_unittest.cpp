@@ -277,6 +277,12 @@ TEST(ModelFrozenIds, NodeIdValues) {
             15211u);
   EXPECT_EQ(history::id::HistoricalDatabaseType_SendTestEmail.numeric_id(),
             15212u);
+  EXPECT_EQ(history::id::HistoricalDatabaseType_GetAlarmSms.numeric_id(),
+            15213u);
+  EXPECT_EQ(history::id::HistoricalDatabaseType_SetAlarmSms.numeric_id(),
+            15214u);
+  EXPECT_EQ(history::id::HistoricalDatabaseType_SendTestSms.numeric_id(),
+            15215u);
 
   // security::
   EXPECT_EQ(security::numeric_id::Users, 29u);
