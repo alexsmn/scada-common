@@ -216,6 +216,26 @@
     </References>
     <Value><uax:Int32>10000</uax:Int32></Value>
   </UAVariable>
+  <UAVariable NodeId="ns=1;i=15223" BrowseName="PollPeriod" SymbolicName="ModbusDeviceType_PollPeriod" ParentNodeId="ns=1;i=118" DataType="Int32">
+    <DisplayName Locale="ru">Период опроса, мс</DisplayName>
+    <DisplayName Locale="en">Poll period, ms</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=118</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Int32>0</uax:Int32></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=15224" BrowseName="PollOverrunCount" SymbolicName="ModbusDeviceType_PollOverrunCount" ParentNodeId="ns=1;i=118" DataType="Int32">
+    <DisplayName Locale="ru">Опросов дольше периода</DisplayName>
+    <DisplayName Locale="en">Polls over period</DisplayName>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=118</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=62</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Int32>0</uax:Int32></Value>
+  </UAVariable>
   <UAObject NodeId="ns=1;i=423" BrowseName="&lt;Device&gt;" SymbolicName="ModbusLinkType_DevicePlaceholder" ParentNodeId="ns=1;i=108">
     <DisplayName>&lt;Device&gt;</DisplayName>
     <References>
