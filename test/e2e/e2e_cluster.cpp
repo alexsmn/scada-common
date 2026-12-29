@@ -838,9 +838,12 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
            "http://telecontrol.ru/opcua/security/IdentityMappingRuleType",
            "http://telecontrol.ru/opcua/security/ConfigurationType",
            "http://telecontrol.ru/opcua/data_items/TsFormatType",
+           "http://telecontrol.ru/opcua/data_items/ObjectTemplateType",
+           "http://telecontrol.ru/opcua/data_items/TemplateTagType",
            "http://telecontrol.ru/opcua/history/"
            "HistoricalDataConfigurationType"}},
-      {"nodes", boost::json::array{"ns=7;i=27", "ns=7;i=29", "ns=7;i=12"}},
+      {"nodes", boost::json::array{"ns=7;i=27", "ns=7;i=29", "ns=7;i=12",
+                                   "ns=7;i=15231"}},
       {"forward_events", false}});
 
   return ::testing::AssertionSuccess();
