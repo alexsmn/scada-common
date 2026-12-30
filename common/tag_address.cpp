@@ -127,7 +127,9 @@ TagAddress ParseTagAddress(std::string_view text) {
 }
 
 bool IsTagAddress(std::string_view text) {
-  return IsAddressName(ParseTagAddress(text).name);
+  const TagAddress address = ParseTagAddress(text);
+  return !address.host.empty() || IsAddressName(address.name) ||
+         address.name.contains('[');
 }
 
 void TagAddressIndex::Add(std::string_view alias, const NodeId& target) {

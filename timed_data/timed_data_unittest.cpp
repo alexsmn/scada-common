@@ -244,8 +244,10 @@ TEST_F(TimedDataTest, AVidiconAddressInAnExpressionIsAnAlias) {
 TEST_F(TimedDataTest, AShortNameInAnExpressionIsAnAlias) {
   EXPECT_CALL(alias_resolver_, Call(Eq("{[North]PS1.Ua}"), /*callback=*/_));
   EXPECT_CALL(alias_resolver_, Call(Eq("{AE:[North]Q1}"), /*callback=*/_));
+  EXPECT_CALL(alias_resolver_, Call(Eq("{Demo.[North]Q2}"), /*callback=*/_));
 
-  TimedDataSpec spec{service_, "{[North]PS1.Ua} + {AE:[North]Q1}"};
+  TimedDataSpec spec{service_,
+                     "{[North]PS1.Ua} + {AE:[North]Q1} + {Demo.[North]Q2}"};
   Drain(executor_);
 }
 

@@ -56,8 +56,8 @@ class ShortNames {
 // Takes any text apart; one that is no address becomes a plain name.
 TagAddress ParseTagAddress(std::string_view text);
 
-// Whether `text` is a tag address -- it names a program or begins with a short
-// name -- and not a plain name.
+// Whether `text` is a tag address -- it names a computer or a program, or has a
+// short name in it -- and not a plain name.
 bool IsTagAddress(std::string_view text);
 
 // The data items by the aliases configured for them, asked which one a tag
