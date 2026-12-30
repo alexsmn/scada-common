@@ -36,6 +36,11 @@ class TimedDataImpl : public std::enable_shared_from_this<TimedDataImpl>,
  private:
   void SetNode(const NodeRef& node);
 
+  // Loads the shared format the node is shown by, if it names one, and tells
+  // the observers once it is there: the format is a node of its own, whose
+  // arrival nobody watching this node would hear of.
+  void FetchSharedFormat();
+
   void OnChannelData(const scada::DataValue& data_value);
 
   void OnNodeSemanticChanged(const scada::NodeId& node_id);

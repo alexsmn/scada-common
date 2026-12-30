@@ -92,6 +92,8 @@ std::u16string FormatTsValue(const NodeRef& node,
 
 // Reads the properties of a format an item names. It is a node beside the item,
 // so reading the item alone does not bring them. Repeated calls cost nothing.
+// Who shows live values hears of the arrival from TimedDataImpl, which loads
+// the same nodes; this is for a value formatted without one.
 void StartFetchFormat(const NodeRef& format) {
   format.StartFetch(NodeFetchStatus::NodeAndChildren);
   if (const NodeRef type = format.type_definition())

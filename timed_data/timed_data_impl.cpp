@@ -1,13 +1,17 @@
 #include "timed_data/timed_data_impl.h"
 
 #include "base/any_executor.h"
+#include "base/awaitable.h"
 #include "base/cancelation.h"
 #include "base/check.h"
 #include "base/debug_util.h"
 #include "common/formula_util.h"
 #include "events/event_set.h"
 #include "events/node_event_provider.h"
+#include "model/data_items_node_ids.h"
 #include "model/node_id_util.h"
+#include "node_service/node_awaitable.h"
+#include "scada/co_result.h"
 #include "scada/monitoring_parameters.h"
 #include "timed_data/timed_data_fetcher.h"
 #include "timed_data/timed_data_observer.h"
@@ -70,11 +74,30 @@ void TimedDataImpl::SetNode(const NodeRef& node) {
 
     node_event_provider_.AddItemObserver(node_.node_id(), *this);
     alerting_ = node_event_provider_.IsAlerting(node_.node_id());
+
+    FetchSharedFormat();
   }
 
   if (timed_data_fetcher_) {
     timed_data_fetcher_->SetNode(node_);
   }
+}
+
+void TimedDataImpl::FetchSharedFormat() {
+  CoSpawn(executor_,
+          [weak_self = weak_from_this(), node = node_]() -> Awaitable<void> {
+            co_await FetchNode(node);
+            const NodeRef format =
+                node.target(scada::data_items::id::HasAnalogFormat);
+            if (!format)
+              co_return;
+            co_await FetchChildren(format);
+            (void)co_await FetchTypeChainStatus(format.type_definition());
+            if (const auto self = weak_self.lock();
+                self && self->node_ == node) {
+              self->NotifyPropertyChanged(PropertySet(PROPERTY_CURRENT));
+            }
+          });
 }
 
 NodeRef TimedDataImpl::GetNode() const {

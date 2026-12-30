@@ -1,5 +1,6 @@
 #include "timed_data/timed_data.h"
 #include "address_space/test/test_scada_node_states.h"
+#include "base/async_completion.h"
 #include "base/test/awaitable_test.h"
 #include "base/test/test_executor.h"
 #include "common/aliases_mock.h"
@@ -12,11 +13,13 @@
 #include "model/node_id_util.h"
 #include "node_service/node_service_mock.h"
 #include "node_service/static/static_node_service.h"
+#include "node_service/test/fake_node_service.h"
 #include "scada/attribute_service_mock.h"
 #include "scada/history_service.h"
 #include "scada/history_service_mock.h"
 #include "scada/method_service_mock.h"
 #include "scada/monitored_item_service_mock.h"
+#include "timed_data/timed_data_property.h"
 #include "timed_data/timed_data_service_factory.h"
 #include "timed_data/timed_data_service_impl.h"
 #include "timed_data/timed_data_spec.h"
@@ -533,6 +536,56 @@ TEST_F(TimedDataTest, AFormulasHistoryIsComputedFromItsNodesHistory) {
   }
   EXPECT_THAT(samples, ElementsAre(Pair(at(2), 11.0), Pair(at(3), 13.0)));
   EXPECT_EQ(spec.ready_from(), from);
+}
+
+// The shared format an item names is a node of its own, loaded after the item.
+// A value that came once and stands still is shown by it all the same: whoever
+// shows the value is told when the format is there.
+TEST_F(TimedDataTest, ObserversAreToldWhenTheSharedFormatIsLoaded) {
+  namespace di = scada::data_items::id;
+  static constexpr scada::NodeId kItemId{1, scada::NamespaceIndexes::TIT};
+  static constexpr scada::NodeId kFormatId{
+      1, scada::NamespaceIndexes::ANALOG_FORMAT};
+
+  FakeNodeService node_service{
+      {.monitored_item_service = &monitored_item_service_,
+       .monitored_item_executor = executor_}};
+  for (const scada::NodeState& state : GetScadaNodeStates())
+    node_service.Add(state);
+  node_service.Add({.node_id = kItemId,
+                    .node_class = scada::NodeClass::Variable,
+                    .type_definition_id = di::AnalogItemType,
+                    .references = {{.reference_type_id = di::HasAnalogFormat,
+                                    .node_id = kFormatId}}});
+  node_service.Add(
+      {.node_id = kFormatId, .type_definition_id = di::AnalogFormatType});
+  node_service.SetFetchStatus(kFormatId, NodeFetchStatus::None);
+  const scada::base::AsyncCompletion format_arrives{executor_};
+  node_service.SetFetchHandler(
+      kFormatId, [&](const NodeFetchStatus&) -> Awaitable<void> {
+        co_await format_arrives.Wait();
+        node_service.SetFetchStatus(kFormatId, NodeFetchStatus::Max);
+      });
+
+  const auto service = CreateTimedDataService(TimedDataContext{
+      .executor_ = executor_,
+      .alias_resolver_ = alias_resolver_.AsStdFunction(),
+      .node_service_ = node_service,
+      .data_services_ = MakeTimedDataServices(history_service_),
+      .node_event_provider_ = node_event_provider_});
+  TimedDataSpec spec{*service, kItemId};
+  int current_changes = 0;
+  spec.property_change_handler = [&](const PropertySet& properties) {
+    if (properties.is_current_changed())
+      ++current_changes;
+  };
+  // Everything but the format has arrived.
+  Drain(executor_);
+  current_changes = 0;
+
+  format_arrives.Complete();
+  Drain(executor_);
+  EXPECT_EQ(current_changes, 1);
 }
 
 TEST_F(TimedDataTest, DataServicesHistoryCallbackUsesCoroutineAdapter) {
