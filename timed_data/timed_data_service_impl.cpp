@@ -91,8 +91,7 @@ std::optional<scada::NodeId> TimedDataServiceImpl::ResolveNodeId(
 // An expression operand as the Server's name resolver reads it
 // (`GetFormulaSingleNodeId`, then the alias table): braces are dropped only
 // from an identifier -- `{IEC_DEV.1!5}`, `{TS.1379}`, `{nsu=…;s=…}` -- and
-// `{u35_s1}` stays as written, so it is no more an alias reference here than
-// it is there.
+// `{u35_s1}` stays as written and names nothing, here as there.
 std::string_view TimedDataServiceImpl::UnbraceOperand(
     std::string_view name) const {
   std::string_view unbraced = Unbrace(name);
@@ -136,8 +135,17 @@ std::shared_ptr<TimedData> TimedDataServiceImpl::GetFormulaTimedData(
     // name resolver (`GetFormulaSingleNodeId`) -- evaluated it (backlog 958).
     std::vector<std::shared_ptr<TimedData>> operands(expression->items.size());
     for (size_t i = 0; i < operands.size(); ++i) {
-      operands[i] = GetAliasTimedData(UnbraceOperand(expression->items[i].name),
-                                      aggregation);
+      const std::string_view operand =
+          UnbraceOperand(expression->items[i].name);
+      // The alias resolver drops the braces, since a Vidicon display writes
+      // every tag address in them. A plain name keeps the Server's reading.
+      if (operand.starts_with('{') && !operand.contains('\\')) {
+        operands[i] = std::make_shared<ErrorTimedData>(
+            std::string{operand},
+            ToString16(scada::Status{scada::StatusCode::Bad_WrongNodeId}));
+        continue;
+      }
+      operands[i] = GetAliasTimedData(operand, aggregation);
     }
     return std::make_shared<ExpressionTimedData>(std::move(expression),
                                                  std::move(operands));
@@ -187,6 +195,8 @@ std::shared_ptr<TimedData> TimedDataServiceImpl::GetAliasTimedData(
     return timed_data;
 
   auto timed_data = std::make_shared<AliasTimedData>(alias_string);
+  // Before the resolver, which may answer at once.
+  alias_cache_.Add(cache_key, timed_data);
 
   std::weak_ptr<AliasTimedData> weak_timed_data = timed_data;
   alias_resolver_(
@@ -201,12 +211,13 @@ std::shared_ptr<TimedData> TimedDataServiceImpl::GetAliasTimedData(
             if (status) {
               timed_data->SetForwarded(GetNodeTimedData(node_id, aggregation));
             } else {
+              // The alias may be added by the time it is asked for again.
+              alias_cache_.Remove(std::make_pair(alias_string, aggregation));
               timed_data->SetForwarded(std::make_shared<ErrorTimedData>(
                   alias_string, ToString16(status)));
             }
           }));
 
-  alias_cache_.Add(cache_key, timed_data);
   return timed_data;
 }
 

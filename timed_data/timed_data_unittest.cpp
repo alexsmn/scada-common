@@ -205,6 +205,41 @@ TEST_F(TimedDataTest, VidiconTagAddressIsAnAlias) {
   EXPECT_EQ(spec.node_id(), kDataItemId);
 }
 
+// The alias may be added while the client runs, and a display opened again
+// must find it.
+TEST_F(TimedDataTest, AnAliasThatNamedNothingIsAskedForAgain) {
+  node_value_variable_->ForwardData(scada::MakeReadResult(true));
+  EXPECT_CALL(alias_resolver_, Call(kDataItemAlias, /*callback=*/_))
+      .WillOnce(InvokeArgument<1>(scada::StatusCode::Bad, scada::NodeId{}))
+      .WillOnce(InvokeArgument<1>(scada::StatusCode::Good, kDataItemId));
+
+  TimedDataSpec missing{service_, kDataItemAlias};
+  EXPECT_NE(missing.node_id(), kDataItemId);
+
+  TimedDataSpec found{service_, kDataItemAlias};
+  EXPECT_EQ(found.node_id(), kDataItemId);
+}
+
+// The Server's formulas know no alias in braces, so neither may a client that
+// shows what the Server would compute. The resolver is not even asked.
+TEST_F(TimedDataTest, ABracedAliasInAnExpressionNamesNothing) {
+  EXPECT_CALL(alias_resolver_, Call(_, /*callback=*/_)).Times(0);
+
+  TimedDataSpec spec{service_, "{u35_s1} = 1"};
+  Drain(executor_);
+
+  EXPECT_TRUE(spec.current().qualifier.general_bad() ||
+              spec.current().value.is_null());
+}
+
+TEST_F(TimedDataTest, AVidiconAddressInAnExpressionIsAnAlias) {
+  EXPECT_CALL(alias_resolver_,
+              Call(Eq("{Demo.IEC104.3\\PS1.Ua}"), /*callback=*/_));
+
+  TimedDataSpec spec{service_, "{Demo.IEC104.3\\PS1.Ua} + 1"};
+  Drain(executor_);
+}
+
 TEST_F(TimedDataTest, AliasValueUpdatesAfterAliasResolution) {
   node_value_variable_->ForwardData(scada::MakeReadResult(111));
 
