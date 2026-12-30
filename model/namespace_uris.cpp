@@ -111,6 +111,8 @@ std::vector<std::string> GetCanonicalNamespaceUris() {
       "http://telecontrol.ru/opcua/data_items/TemplateTagType";
   uris[NamespaceIndexes::SHORT_NAME] =
       "http://telecontrol.ru/opcua/data_items/ShortNameType";
+  uris[NamespaceIndexes::ANALOG_FORMAT] =
+      "http://telecontrol.ru/opcua/data_items/AnalogFormatType";
   return uris;
 }
 

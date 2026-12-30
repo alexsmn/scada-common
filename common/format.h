@@ -55,6 +55,12 @@ char DisplayDecimalSeparator();
 // separator DisplayDecimalSeparator() returns.
 std::string FormatFloat(double val, const char* fmt);
 
+// The FormatFloat pattern that shows exactly `decimals` digits after the
+// separator, `0.00` for 2: what a shared format of analog signals
+// (AnalogFormatType.Decimals) stands for. Outside 0..15 the nearest bound is
+// taken.
+std::string DisplayFormatForDecimals(int decimals);
+
 // TODO: Move to a separate file.
 void EscapeColoredString(std::u16string& str);
 

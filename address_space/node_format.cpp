@@ -137,9 +137,18 @@ std::u16string FormatValue(const Node& node,
                                qualifier, flags);
 
   } else if (IsInstanceOf(&node, data_items::id::AnalogItemType)) {
-    auto display_format =
+    String display_format =
         GetPropertyValue(node, data_items::id::AnalogItemType_DisplayFormat)
             .get_or(String());
+    // The shared format the item names goes before its own.
+    if (const Node* format =
+            GetReference(node, data_items::id::HasAnalogFormat).node) {
+      if (Int32 decimals = 0;
+          GetPropertyValue(*format, data_items::id::AnalogFormatType_Decimals)
+              .get(decimals)) {
+        display_format = DisplayFormatForDecimals(decimals);
+      }
+    }
     auto eu_units =
         GetPropertyValue(node, data_items::id::AnalogItemType_EngineeringUnits)
             .get_or(LocalizedText());

@@ -331,3 +331,9 @@ AlarmSoundByDefault,scada
 HistoricalDatabaseType_GetAlarmEmail,history
 HistoricalDatabaseType_SetAlarmEmail,history
 HistoricalDatabaseType_SendTestEmail,history
+AnalogFormatType,data_items
+AnalogFormatType_Decimals,data_items
+AnalogFormats,data_items
+AnalogFormatsFolderType,data_items
+AnalogFormatsFolderType_AnalogFormatPlaceholder,data_items
+HasAnalogFormat,data_items

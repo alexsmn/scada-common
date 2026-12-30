@@ -87,6 +87,13 @@ char DisplayDecimalSeparator() {
   return g_display_decimal_separator.load(std::memory_order_relaxed);
 }
 
+std::string DisplayFormatForDecimals(int decimals) {
+  // A double keeps about 15 significant digits.
+  constexpr int kMaxDecimals = 15;
+  const int count = std::clamp(decimals, 0, kMaxDecimals);
+  return count == 0 ? std::string{"0"} : "0." + std::string(count, '0');
+}
+
 std::string FormatFloat(double val, const char* fmt) {
   size_t flen = strlen(fmt);
   size_t llen;  // left part len (before dot)

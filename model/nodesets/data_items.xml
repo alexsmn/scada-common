@@ -560,8 +560,8 @@
     </References>
   </UAObject>
   <UAObject NodeId="ns=1;i=27" BrowseName="TsFormats" SymbolicName="TsFormats" ParentNodeId="i=85">
-    <DisplayName Locale="ru">Форматы</DisplayName>
-    <DisplayName Locale="en">Formats</DisplayName>
+    <DisplayName Locale="ru">Форматы дискретных сигналов</DisplayName>
+    <DisplayName Locale="en">Discrete signal formats</DisplayName>
     <References>
       <Reference ReferenceType="Organizes" IsForward="false">i=85</Reference>
       <Reference ReferenceType="HasTypeDefinition">ns=1;i=401</Reference>
@@ -712,6 +712,7 @@
     <DisplayName Locale="en">Analogue measurement object</DisplayName>
     <References>
       <Reference ReferenceType="HasSubtype" IsForward="false">ns=1;i=239</Reference>
+      <Reference ReferenceType="ns=1;i=15258">ns=1;i=15253</Reference>
     </References>
   </UAVariableType>
   <UAObjectType NodeId="ns=1;i=80" BrowseName="TsFormatType" SymbolicName="TsFormatType">
@@ -976,4 +977,56 @@
     </References>
     <Value><uax:String></uax:String></Value>
   </UAVariable>
+  <!-- Formats of analog signals, shared by the items that name one: a format
+       is a name and a number of decimal places. An item without one is shown
+       by its own DisplayFormat; its units are always its EngineeringUnits. -->
+  <UAReferenceType NodeId="ns=1;i=15258" BrowseName="HasAnalogFormat" SymbolicName="HasAnalogFormat">
+    <DisplayName Locale="ru">Общий формат</DisplayName>
+    <DisplayName Locale="en">Shared format</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=32</Reference>
+      <Reference ReferenceType="ns=1;i=311">ns=1;i=316</Reference>
+    </References>
+  </UAReferenceType>
+  <UAObjectType NodeId="ns=1;i=15253" BrowseName="AnalogFormatType" SymbolicName="AnalogFormatType">
+    <DisplayName Locale="ru">Формат аналогового сигнала</DisplayName>
+    <DisplayName Locale="en">Analog signal format</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
+    </References>
+  </UAObjectType>
+  <UAVariable NodeId="ns=1;i=15254" BrowseName="Decimals" SymbolicName="AnalogFormatType_Decimals" ParentNodeId="ns=1;i=15253" DataType="Int32">
+    <DisplayName Locale="ru">Знаков после запятой</DisplayName>
+    <DisplayName Locale="en">Decimal places</DisplayName>
+    <Description>How many digits after the decimal separator a value is shown with, from 0 to 15.</Description>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15253</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Int32>2</uax:Int32></Value>
+  </UAVariable>
+  <UAObject NodeId="ns=1;i=15255" BrowseName="AnalogFormats" SymbolicName="AnalogFormats" ParentNodeId="i=85">
+    <DisplayName Locale="ru">Форматы аналоговых сигналов</DisplayName>
+    <DisplayName Locale="en">Analog signal formats</DisplayName>
+    <References>
+      <Reference ReferenceType="Organizes" IsForward="false">i=85</Reference>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=15256</Reference>
+    </References>
+  </UAObject>
+  <UAObjectType NodeId="ns=1;i=15256" BrowseName="AnalogFormatsFolderType" SymbolicName="AnalogFormatsFolderType">
+    <DisplayName Locale="ru">AnalogFormatsFolderType</DisplayName>
+    <DisplayName Locale="en">AnalogFormatsFolderType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=61</Reference>
+    </References>
+  </UAObjectType>
+  <UAObject NodeId="ns=1;i=15257" BrowseName="&lt;AnalogFormat&gt;" SymbolicName="AnalogFormatsFolderType_AnalogFormatPlaceholder" ParentNodeId="ns=1;i=15256">
+    <DisplayName>&lt;AnalogFormat&gt;</DisplayName>
+    <References>
+      <Reference ReferenceType="Organizes" IsForward="false">ns=1;i=15256</Reference>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=15253</Reference>
+      <Reference ReferenceType="HasModellingRule">i=11508</Reference>
+    </References>
+  </UAObject>
 </UANodeSet>

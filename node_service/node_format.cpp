@@ -90,11 +90,33 @@ std::u16string FormatTsValue(const NodeRef& node,
   return text;
 }
 
+// Reads the properties of a format an item names. It is a node beside the item,
+// so reading the item alone does not bring them. Repeated calls cost nothing.
+void StartFetchFormat(const NodeRef& format) {
+  format.StartFetch(NodeFetchStatus::NodeAndChildren);
+  if (const NodeRef type = format.type_definition())
+    type.StartFetch(NodeFetchStatus::NodeAndChildren);
+}
+
+// The pattern an analog item is shown by: the shared format it names, else its
+// own. A shared format not read yet says nothing, and the own one stands in.
+scada::String GetAnalogDisplayFormat(const NodeRef& node) {
+  if (const NodeRef format =
+          node.target(scada::data_items::id::HasAnalogFormat)) {
+    StartFetchFormat(format);
+    scada::Int32 decimals = 0;
+    if (format[scada::data_items::id::AnalogFormatType_Decimals].value().get(
+            decimals)) {
+      return DisplayFormatForDecimals(decimals);
+    }
+  }
+  return node[scada::data_items::id::AnalogItemType_DisplayFormat]
+      .value()
+      .get_or(scada::String());
+}
+
 TitFormatParams GetTitFormatParams(const NodeRef& node) {
-  return {.display_format =
-              node[scada::data_items::id::AnalogItemType_DisplayFormat]
-                  .value()
-                  .get_or(scada::String()),
+  return {.display_format = GetAnalogDisplayFormat(node),
           .engineering_units =
               node[scada::data_items::id::AnalogItemType_EngineeringUnits]
                   .value()

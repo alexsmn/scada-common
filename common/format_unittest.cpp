@@ -51,6 +51,15 @@ TEST(FormatFloat, MixedFixedAndOptionalDecimals) {
   EXPECT_EQ("10.1235", FormatFloat(10.12345, "0.00##"));
 }
 
+TEST(FormatFloat, APatternForANumberOfDecimals) {
+  EXPECT_EQ("0", DisplayFormatForDecimals(0));
+  EXPECT_EQ("0.000", DisplayFormatForDecimals(3));
+  EXPECT_EQ("10.500", FormatFloat(10.5, DisplayFormatForDecimals(3).c_str()));
+  // The number comes from the configuration, where nothing bounds it.
+  EXPECT_EQ("0", DisplayFormatForDecimals(-1));
+  EXPECT_EQ("0." + std::string(15, '0'), DisplayFormatForDecimals(1000000));
+}
+
 TEST(FormatFloat, NoDecimalPart) {
   EXPECT_EQ("10", FormatFloat(10.4, "0"));
 }

@@ -132,6 +132,7 @@ export {
   // format.h / format_helpers.h (Format extends the ::Format overload set
   // exported by scada.base)
   using ::EscapeColoredString;
+  using ::DisplayFormatForDecimals;
   using ::Format;
   using ::FormatFloat;
   using ::FormatTit;
