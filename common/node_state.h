@@ -38,6 +38,9 @@ struct NodeState {
   std::vector<ReferenceDescription> references;
   std::vector<NodeState> children;
   NodeId supertype_id;
+  // Some property could not be read, as when the link to a remote server drops.
+  // Otherwise a property that is not in `properties` has no value.
+  bool properties_incomplete = false;
 
   // Construct with designated initializers; there are deliberately no plain
   // field setters. The two helpers below stay because they are not field

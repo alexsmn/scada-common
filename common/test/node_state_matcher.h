@@ -12,7 +12,8 @@ MATCHER_P(NodeStateIs, node_state, "") {
                 UnorderedElementsAreArray(node_state.properties),
                 UnorderedElementsAreArray(node_state.references),
                 // TODO: Handle non-empty children.
-                /*children=*/IsEmpty(), node_state.supertype_id),
+                /*children=*/IsEmpty(), node_state.supertype_id,
+                node_state.properties_incomplete),
       arg, result_listener);
 }
 
