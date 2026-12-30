@@ -3,6 +3,7 @@
 #include "common/coroutine_service_resolver.h"
 #include "common/format.h"
 #include "common/scada_expression.h"
+#include "model/namespaces.h"
 #include "model/node_id_util.h"
 #include "node_service/node_service.h"
 #include "scada/node_id_string.h"
@@ -19,6 +20,16 @@ std::string_view Unbrace(std::string_view name) {
   if (name.size() >= 2 && name.front() == '{' && name.back() == '}')
     return name.substr(1, name.size() - 2);
   return name;
+}
+
+// Whether the address of a tag of Vidicon's own OPC server,
+// `VIDICON.Share.1\Item`, was read as a node id because the VIDICON namespace
+// has the same name. The ids of that namespace are numbers
+// (`MakeVidiconNodeId`), so such text names an alias.
+bool IsVidiconTagAddress(const scada::NodeId& node_id) {
+  return node_id.namespace_index() == scada::NamespaceIndexes::VIDICON &&
+         node_id.is_string() &&
+         node_id.string_id().find('\\') != std::string::npos;
 }
 
 }  // namespace
@@ -70,8 +81,10 @@ std::optional<scada::NodeId> TimedDataServiceImpl::ResolveNodeId(
                     .index_for_server_uri = namespace_index_for_server_uri_})) {
     return node_id;
   }
-  if (scada::NodeId node_id = NodeIdFromScadaString(name); !node_id.is_null())
+  if (scada::NodeId node_id = NodeIdFromScadaString(name);
+      !node_id.is_null() && !IsVidiconTagAddress(node_id)) {
     return node_id;
+  }
   return std::nullopt;
 }
 

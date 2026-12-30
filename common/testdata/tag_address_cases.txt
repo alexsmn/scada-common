@@ -1,0 +1,64 @@
+# Which data item a Vidicon tag address names, given the aliases of the SCADA
+# data items. Read by both clients' tests, so that they agree:
+#   common/common/tag_address_unittest.cpp
+#   web/apps/app/src/features/displays/modus/tag-address.test.ts (a copy)
+#
+# <address> | <answer> | <alias>=<item>; <alias>=<item>...
+# The answer is an item's number, `none` when no alias matches, or `many` when
+# several items match and none may be chosen. All names here are made up.
+
+# The whole address, with the brace a display writes and any letter case.
+{Demo.IEC104.3\PS1.TIT.Ua} | 1 | Demo.IEC104.3\PS1.TIT.Ua=1; Demo.IEC104.3\PS2.TIT.Ua=2
+Demo.IEC104.3\PS1.TIT.Ua | 1 | Demo.IEC104.3\PS1.TIT.Ua=1
+{demo.iec104.3\ps1.tit.ua} | 1 | Demo.IEC104.3\PS1.TIT.Ua=1
+{ Demo.IEC104.3\PS1.TIT.Ua } | 1 | {Demo.IEC104.3\PS1.TIT.Ua}=1
+{DA:Demo.IEC104.3\PS1.TIT.Ua} | 1 | Demo.IEC104.3\PS1.TIT.Ua=1
+{Demo.IEC104.3\PS1.TIT.Ua} | 1 | DA:Demo.IEC104.3\PS1.TIT.Ua=1
+{VIDICON.Share.1\PS1.Total} | 1 | VIDICON.Share.1\PS1.Total=1
+{Demo.IEC104.3\PS1.With space} | 1 | Demo.IEC104.3\PS1.With space=1
+
+# Never a part of it: another program, version, branch or item is another tag.
+{Demo.IEC104.3\PS1.TIT.Ua} | none | Demo.IEC104.2\PS1.TIT.Ua=1; Demo.Share.1\PS1.TIT.Ua=2
+{Demo.IEC104.3\PS1.TIT.Ua} | none | PS1.TIT.Ua=1; Demo.IEC104.3\PS1.TIT.Uab=2; Demo.IEC104.3\TIT.Ua=3
+{Demo.IEC104.3\PS1.TIT.Ua} | none |
+
+# A project's own short name stands as it is written.
+{[North]PS1.TIT.Ua} | 1 | [North]PS1.TIT.Ua=1; [South]PS1.TIT.Ua=2
+{[north]PS1.TIT.Ua} | 1 | [North]PS1.TIT.Ua=1
+{[North]PS1.TIT.Ua} | none | Demo.IEC104.3\PS1.TIT.Ua=1; PS1.TIT.Ua=2
+
+# A computer's name: that computer's item, or one that names no computer.
+{\\HOST1\Demo.IEC104.3\PS1.Ua} | 1 | Demo.IEC104.3\PS1.Ua=1
+{\\HOST1\Demo.IEC104.3\PS1.Ua} | 1 | \\host1\Demo.IEC104.3\PS1.Ua=1; \\HOST2\Demo.IEC104.3\PS1.Ua=2; Demo.IEC104.3\PS1.Ua=3
+{\\HOST1\Demo.IEC104.3\PS1.Ua} | none | \\HOST2\Demo.IEC104.3\PS1.Ua=2
+{Demo.IEC104.3\PS1.Ua} | none | \\HOST2\Demo.IEC104.3\PS1.Ua=2
+{\\HOST1\[North]PS1.Ua} | 1 | [North]PS1.Ua=1
+
+# Two items under one address: none is chosen. One item twice is one item.
+{Demo.IEC104.3\PS1.Ua} | many | Demo.IEC104.3\PS1.Ua=1; Demo.IEC104.3\PS1.Ua=2
+{Demo.IEC104.3\PS1.Ua} | many | Demo.IEC104.3\PS1.Ua=1; demo.iec104.3\ps1.ua=2
+{Demo.IEC104.3\PS1.Ua} | 1 | Demo.IEC104.3\PS1.Ua=1; {demo.iec104.3\ps1.ua}=1
+
+# An alarm tag names the alarm server, `…AE`, beside the item's data server:
+# the same item of the same program, whatever version and with `DA` or without.
+{AE:Demo.IEC104AE.1\PS1.Q1} | 1 | Demo.IEC104.3\PS1.Q1=1; Demo.IEC104.3\PS1.Q2=2
+{AE:Demo.LinkAE.1\PS1.Q1} | 1 | Demo.LinkDA.3\PS1.Q1=1
+{\\HOST1\AE:Demo.IEC104AE.1\PS1.Q1} | 1 | Demo.IEC104.3\PS1.Q1=1
+{AE:\\HOST1\Demo.IEC104AE.1\PS1.Q1} | 1 | Demo.IEC104.3\PS1.Q1=1
+{AE:Demo.IEC104AE.1\PS1.Q1} | 2 | Demo.IEC104.3\PS1.Q1=1; Demo.IEC104AE.1\PS1.Q1=2
+{AE:Demo.IEC104AE.1\PS1.Q1} | many | Demo.IEC104.3\PS1.Q1=1; Demo.IEC104.2\PS1.Q1=2
+{AE:Demo.IEC104AE.1\PS1.Q1} | none | Demo.Share.1\PS1.Q1=1; PS1.Q1=2
+{AE:[North]PS1.Q1} | 1 | [North]PS1.Q1=1
+{Demo.IEC104.3\PS1.Q1} | none | Demo.IEC104AE.1\PS1.Q1=1
+
+# What an alias has always been: a plain name, letter for letter.
+u35_s1 | 1 | u35_s1=1; U35_S1=2
+{u35_s1} | 1 | u35_s1=1
+{AE:u35_s1} | 1 | u35_s1=1
+u35_s2 | none | u35_s1=1
+u35_s1 | many | u35_s1=1; u35_s1=2
+
+# Not an address of a tag.
+{} | none | Demo.IEC104.3\PS1.Ua=1
+{CF:12} | none | Demo.IEC104.3\PS1.Ua=1
+{AE:Demo.IEC104AE.1\PS1.Q1?types=1} | none | Demo.IEC104.3\PS1.Q1=1

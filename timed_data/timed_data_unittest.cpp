@@ -189,6 +189,22 @@ TEST_F(TimedDataTest, AliasTsFormat) {
   EXPECT_EQ(spec.GetCurrentString(), kFormatCloseLabel);
 }
 
+// A tag address of Vidicon's own server reads as a node id of the namespace of
+// the same name, whose ids are numbers; such text is still an alias.
+TEST_F(TimedDataTest, VidiconTagAddressIsAnAlias) {
+  node_value_variable_->ForwardData(scada::MakeReadResult(true));
+
+  EXPECT_CALL(alias_resolver_,
+              Call(Eq("VIDICON.Share.1\\PS1.Sum"), /*callback=*/_))
+      .WillOnce(InvokeArgument<1>(scada::StatusCode::Good, kDataItemId));
+
+  TimedDataSpec spec{service_, "{VIDICON.Share.1\\PS1.Sum}"};
+  Drain(executor_);
+
+  EXPECT_TRUE(spec.connected());
+  EXPECT_EQ(spec.node_id(), kDataItemId);
+}
+
 TEST_F(TimedDataTest, AliasValueUpdatesAfterAliasResolution) {
   node_value_variable_->ForwardData(scada::MakeReadResult(111));
 

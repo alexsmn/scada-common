@@ -56,3 +56,10 @@ scada_module_unittests(scada_common
 target_link_libraries(scada_common_unittests PUBLIC
   address_space
 )
+
+# The web client's test reads the same file (see its first lines).
+if(TARGET scada_common_unittests)
+  target_compile_definitions(scada_common_unittests PRIVATE
+    TAG_ADDRESS_CASES_FILE="${CMAKE_CURRENT_SOURCE_DIR}/testdata/tag_address_cases.txt"
+  )
+endif()
