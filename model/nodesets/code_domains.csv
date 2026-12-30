@@ -198,6 +198,7 @@ ModbusDeviceType_MaxReadCount,devices
 ModbusDeviceType_MaxReadGap,devices
 ModbusDeviceType_PollOverrunCount,devices
 ModbusDeviceType_PollPeriod,devices
+ModbusDeviceType_ProbePeriod,devices
 ModbusDeviceType_ResponseTimeout,devices
 ModbusDeviceType_SendRetryCount,devices
 ModbusDeviceType_SuspendDuration,devices
