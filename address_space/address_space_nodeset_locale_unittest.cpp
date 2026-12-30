@@ -19,6 +19,7 @@
 #include "model/data_items_node_ids.h"
 #include "model/static_nodesets.h"
 #include "scada/locale_negotiation.h"
+#include "scada/standard_node_ids.h"
 
 #include <gtest/gtest.h>
 
@@ -86,6 +87,28 @@ TEST(AddressSpaceNodesetLocaleTest, AnUnmatchedLanguageFallsBackToRussian) {
             ResolveLocalizedText(root->attributes.display_name, japanese).text);
 }
 
+// The folders of OPC UA itself, in opcua_base.xml, which is not a UANodeSet2
+// document: an English session read them in Russian in the tree of nodes.
+TEST(AddressSpaceNodesetLocaleTest, TheStandardFoldersAreTranslated) {
+  const std::vector<NodeState> nodes = LoadStaticNodes();
+  const auto name = [&](const NodeId& node_id, const String& locale) {
+    const NodeState* node = FindNode(nodes, node_id);
+    return node ? ResolveLocalizedText(node->attributes.display_name,
+                                       std::vector<String>{locale})
+                      .text
+                : std::u16string{};
+  };
+
+  EXPECT_EQ(u"Root", name(id::RootFolder, "en"));
+  EXPECT_EQ(u"Objects", name(id::ObjectsFolder, "en"));
+  EXPECT_EQ(u"Types", name(id::TypesFolder, "en"));
+  EXPECT_EQ(u"Server", name(id::Server, "en"));
+  EXPECT_EQ(u"Корневая папка", name(id::RootFolder, "ru"));
+  EXPECT_EQ(u"Объекты", name(id::ObjectsFolder, "ru"));
+  EXPECT_EQ(u"Типы", name(id::TypesFolder, "ru"));
+  EXPECT_EQ(u"Сервер", name(id::Server, "ru"));
+}
+
 // The sweep's own guard: no shipped nodeset node may still be Russian-only.
 // A new node added with a bare Russian <DisplayName> fails here, which is the
 // regression this whole change is worth protecting.
@@ -114,21 +137,7 @@ TEST(AddressSpaceNodesetLocaleTest, NoStaticNodeIsRussianOnly) {
       offenders.insert(ToString(node.node_id));
   }
 
-  // The four OPC UA standard folders (Root, Objects, Types, Server) still
-  // live in opcua_base.xml, which is the repo-owned <AddressSpace> format
-  // where displayName is an ATTRIBUTE — locale-qualified elements do not
-  // apply to it. They translate when that file migrates to UANodeSet2; see
-  // common/model/docs/uanodeset-migration.md and backlog 56b.
-  // Exactly the four OPC UA standard folders (Root, Objects, Types, Server),
-  // named rather than counted so a new Russian-only node is reported as
-  // itself. They still live in opcua_base.xml, which is the repo-owned
-  // <AddressSpace> format where displayName is an ATTRIBUTE, so
-  // locale-qualified elements do not apply to them; they translate when that
-  // file migrates to UANodeSet2 (common/model/docs/uanodeset-migration.md,
-  // backlog 56b).
-  EXPECT_EQ((std::set<std::string>{R"("i=84")", R"("i=85")", R"("i=86")",
-                                   R"("i=2253")"}),
-            offenders);
+  EXPECT_EQ(std::set<std::string>{}, offenders);
 }
 
 }  // namespace

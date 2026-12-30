@@ -22,7 +22,9 @@
   <Node id="NS0.2069" class="ObjectType" parent="NS0.2058" parentReference="NS0.45" supertype="NS0.2058" browseName="AuditSessionEventType" displayName="AuditSessionEventType" />
   <Node id="NS0.2071" class="ObjectType" parent="NS0.2069" parentReference="NS0.45" supertype="NS0.2069" browseName="AuditCreateSessionEventType" displayName="AuditCreateSessionEventType" />
   <Node id="NS0.2075" class="ObjectType" parent="NS0.2069" parentReference="NS0.45" supertype="NS0.2069" browseName="AuditActivateSessionEventType" displayName="AuditActivateSessionEventType" />
-  <Node id="NS0.2253" class="Object" typeDefinition="NS0.58" parent="NS0.85" parentReference="NS0.35" browseName="Server" displayName="Сервер">
+  <Node id="NS0.2253" class="Object" typeDefinition="NS0.58" parent="NS0.85" parentReference="NS0.35" browseName="Server">
+    <DisplayName Locale="ru">Сервер</DisplayName>
+    <DisplayName Locale="en">Server</DisplayName>
     <Reference type="NS0.40" forward="true" target="NS0.58" targetClass="ObjectType" />
   </Node>
   <Node id="NS0.24" class="DataType" parent="NS0.86" parentReference="NS0.35" browseName="BaseDataType" displayName="BaseDataType" />
@@ -78,13 +80,19 @@
   <Node id="NS0.11508" class="Object" typeDefinition="NS0.58" parent="NS0.87" parentReference="NS0.35" browseName="OptionalPlaceholder" displayName="OptionalPlaceholder">
     <Reference type="NS0.40" forward="true" target="NS0.58" targetClass="ObjectType" />
   </Node>
-  <Node id="NS0.84" class="Object" typeDefinition="NS0.61" browseName="RootFolder" displayName="Корневая папка">
+  <Node id="NS0.84" class="Object" typeDefinition="NS0.61" browseName="RootFolder">
+    <DisplayName Locale="ru">Корневая папка</DisplayName>
+    <DisplayName Locale="en">Root</DisplayName>
     <Reference type="NS0.40" forward="true" target="NS0.61" targetClass="ObjectType" />
   </Node>
-  <Node id="NS0.85" class="Object" typeDefinition="NS0.61" parent="NS0.84" parentReference="NS0.35" browseName="ObjectsFolder" displayName="Объекты">
+  <Node id="NS0.85" class="Object" typeDefinition="NS0.61" parent="NS0.84" parentReference="NS0.35" browseName="ObjectsFolder">
+    <DisplayName Locale="ru">Объекты</DisplayName>
+    <DisplayName Locale="en">Objects</DisplayName>
     <Reference type="NS0.40" forward="true" target="NS0.61" targetClass="ObjectType" />
   </Node>
-  <Node id="NS0.86" class="Object" typeDefinition="NS0.61" parent="NS0.84" parentReference="NS0.35" browseName="TypesFolder" displayName="Типы">
+  <Node id="NS0.86" class="Object" typeDefinition="NS0.61" parent="NS0.84" parentReference="NS0.35" browseName="TypesFolder">
+    <DisplayName Locale="ru">Типы</DisplayName>
+    <DisplayName Locale="en">Types</DisplayName>
     <Reference type="NS0.40" forward="true" target="NS0.61" targetClass="ObjectType" />
   </Node>
   <Node id="NS0.87" class="Object" typeDefinition="NS0.61" parent="NS0.85" parentReference="NS0.35" browseName="ModellingRules" displayName="ModellingRules">

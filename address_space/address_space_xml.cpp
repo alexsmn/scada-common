@@ -335,8 +335,12 @@ Status ReadNodeState(pugi::xml_node node, NodeState& node_state) {
   node_state.supertype_id =
       ParseNodeId(node.attribute("supertype").as_string());
   node_state.attributes.browse_name = ReadQualifiedName(node, "browse");
+  // A translated node has `<DisplayName Locale="…">` children, written as in
+  // UANodeSet2; one with a single name keeps it in the attribute.
   node_state.attributes.display_name =
-      FromUtf8(node.attribute("displayName").as_string());
+      node.child("DisplayName")
+          ? uanodeset::ReadLocalizedTexts(node, "DisplayName")
+          : LocalizedText{FromUtf8(node.attribute("displayName").as_string())};
   node_state.attributes.inverse_name =
       FromUtf8(node.attribute("inverseName").as_string());
   node_state.attributes.data_type =
@@ -482,7 +486,11 @@ Status ApplyNodeStates(std::vector<NodeState> node_states,
       // A document that also declares one of them states the instance's own
       // value, which must win over that default -- the configuration transfer
       // object's ClientProcessingTimeout read null until it did.
-      // The same goes for a value rank it declares.
+      // The same goes for a value rank it declares, and for a translated name:
+      // the folders `StandardAddressSpace` makes are named in one language.
+      if (IsSpecialLocale(node_state.attributes.display_name.locale)) {
+        existing->SetDisplayName(node_state.attributes.display_name);
+      }
       if (auto* variable = AsVariable(existing)) {
         if (node_state.attributes.value.has_value()) {
           variable->SetValue(DataValue{
