@@ -8,6 +8,7 @@
 
 #include "opcua/transport/binary/codec_utils.h"
 #include "opcua/ua/ua_binary_codec.h"
+#include "opcua/ua/ua_extension_object_any.h"
 #include "opcua/ua/ua_types.h"
 
 #include <any>
@@ -35,23 +36,15 @@ opcua::ExtensionObject EncodeGenerated(const T& value) {
                                 std::any{std::move(body)}};
 }
 
-// The inverse: decodes `e` as T when it carries T's DefaultBinary encoding id,
-// else nullopt. The wire decoder (ReadExtensionObjectValue) delivers the body
-// as an opcua::ByteString (std::vector<char>), which is what EncodeGenerated
-// produces in-process too, so both paths decode identically.
+// The inverse: decodes `e` as T when it carries a T, else nullopt. The body is
+// binary from the binary transport and from EncodeGenerated, and may be JSON
+// from the UA-JSON one (OPC UA Part 6 §5.4.2.16 ExtensionObject,
+// https://reference.opcfoundation.org/Core/Part6/v105/docs/5.4.2.16): a method
+// argument in a JSON body was refused as a wrong argument until 2026-12-30.
 template <class T>
 std::optional<T> DecodeGenerated(const opcua::ExtensionObject& e) {
-  if (e.data_type_id().node_id() !=
-      opcua::NodeId{opcua::ua::BinaryEncodingId<T>::value, 0}) {
-    return std::nullopt;
-  }
-  const auto* body = std::any_cast<opcua::ByteString>(&e.value());
-  if (!body) {
-    return std::nullopt;
-  }
-  opcua::binary::Decoder decoder{*body};
   T value;
-  if (!opcua::ua::Decode(decoder, value)) {
+  if (!opcua::ua::FromAnyExtensionObject(e, value)) {
     return std::nullopt;
   }
   return value;

@@ -10,6 +10,10 @@
 #include "opcua/events/event_filter.h"
 #include "opcua/monitored/monitored_item.h"
 #include "opcua/transport/binary/codec_utils.h"
+#include "opcua/ua/ua_extension_object_any.h"
+#include "opcua/ua/ua_types.h"
+
+#include <boost/json/value.hpp>
 
 #include <any>
 #include <cstdint>
@@ -104,6 +108,23 @@ TEST(ConversionTest, IdentityMappingRuleExtensionObjectRoundTrips) {
   const auto decoded_rule = scada::DecodeIdentityMappingRule(decoded);
   ASSERT_TRUE(decoded_rule.has_value());
   EXPECT_EQ(*decoded_rule, rule);
+}
+
+// A client on the UA-JSON transport may send the rule with a JSON body, which
+// OPC UA Part 6 §5.4.2.16 allows as well as a binary one.
+TEST(ConversionTest, IdentityMappingRuleWithAJsonBodyIsRead) {
+  const opcua::ExtensionObject object{
+      opcua::ExpandedNodeId{opcua::NodeId{
+          opcua::ua::JsonEncodingId<opcua::ua::IdentityMappingRuleType>::value,
+          0}},
+      std::any{
+          boost::json::value{{"CriteriaType", 1}, {"Criteria", "petrov"}}}};
+
+  const auto rule = scada::DecodeIdentityMappingRule(ToScada(object));
+  ASSERT_TRUE(rule.has_value());
+  EXPECT_EQ(*rule, (scada::IdentityMappingRule{
+                       .criteria_type = scada::IdentityCriteriaType::kUserName,
+                       .criteria = "petrov"}));
 }
 
 // A UserManagementDataType payload survives the boundary in BOTH directions:
