@@ -1,7 +1,7 @@
 # OPC UA Module and Endpoint Design
 
 Status: Living reference
-Last verified against code: 2026-12-22, for `ClientSubscription` only; the rest
+Last verified against code: 2026-12-29, for `allowed_origins` only; the rest
 was not re-read then.
 
 The server exposes two sibling OPC UA transport adapters over the same
@@ -712,9 +712,9 @@ Notes:
 - Behind the demo's Caddy reverse proxy the bind URL is never what a browser
   connects to; `advertise_url` supplies the externally visible endpoint URL
   that ends up in the endpoint descriptions.
-- `allowed_origins` defaults to an empty list — that is, deny by default in
-  prod. Explicit `"*"` is accepted for lab setups but logs a warning at
-  startup.
+- `allowed_origins` defaults to an empty list: only pages of the listener's own
+  host and port are let in. Explicit `"*"` is accepted for lab setups but logs a
+  warning at startup.
 - TLS cert paths intentionally match the transport OPC UA endpoint config. The
   same `server_private_key` / `server_certificate` now also feed the
   `opc.tcp://` SecureChannel: when both are set the binary endpoint additionally
