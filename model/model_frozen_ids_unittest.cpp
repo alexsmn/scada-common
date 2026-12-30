@@ -163,6 +163,8 @@ TEST(ModelFrozenIds, NodeIdValues) {
   EXPECT_EQ(security::id::UserExtensionType_ProfileJson.numeric_id(), 15146u);
   EXPECT_EQ(security::id::UserExtensionType_ProfileRevision.numeric_id(),
             15147u);
+  EXPECT_EQ(security::id::UserExtensionType_PasswordRevision.numeric_id(),
+            15242u);
   EXPECT_EQ(security::id::UserExtensions.numeric_id(), 15151u);
   // The profile's read method (backlog 743). Clients call it by id, so the
   // number is on the wire the moment a client ships against it.

@@ -258,6 +258,7 @@ TsFormatsFolderType,data_items
 UserExtensionType,security
 UserExtensionType_GetProfile,security
 UserExtensionType_MultiSessions,security
+UserExtensionType_PasswordRevision,security
 UserExtensionType_ProfileJson,security
 UserExtensionType_ProfileRevision,security
 UserExtensionType_SaveProfile,security
