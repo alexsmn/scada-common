@@ -92,6 +92,14 @@ using NodeStatePtr = std::shared_ptr<const NodeState>;
   return p ? *p : Variant{};
 }
 
+// Whether the property may have a value that could not be read, as opposed to
+// having none (NodeState::properties_incomplete).
+[[nodiscard]] inline bool IsPropertyUnread(const NodeState& node_state,
+                                           const NodeId& prop_decl_id) {
+  return node_state.properties_incomplete &&
+         !FindProperty(node_state.properties, prop_decl_id);
+}
+
 // TODO: Rename to `UpdateProperty` or `ReplaceProperty`.
 [[nodiscard]] bool SetProperty(NodeProperties& properties,
                                const NodeId& prop_decl_id,
