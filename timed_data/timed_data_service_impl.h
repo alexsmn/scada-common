@@ -21,6 +21,7 @@ class TimedDataServiceImpl final : private TimedDataContext,
   virtual std::shared_ptr<TimedData> GetNodeTimedData(
       const scada::NodeId& node_id,
       const scada::AggregateFilter& aggregation) override;
+  virtual std::string ExpandShortNames(std::string_view address) const override;
 
   // True while any live timed data is still waiting on history it asked for.
   //

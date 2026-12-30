@@ -240,6 +240,15 @@ TEST_F(TimedDataTest, AVidiconAddressInAnExpressionIsAnAlias) {
   Drain(executor_);
 }
 
+// What the short name stands for only the resolver knows.
+TEST_F(TimedDataTest, AShortNameInAnExpressionIsAnAlias) {
+  EXPECT_CALL(alias_resolver_, Call(Eq("{[North]PS1.Ua}"), /*callback=*/_));
+  EXPECT_CALL(alias_resolver_, Call(Eq("{AE:[North]Q1}"), /*callback=*/_));
+
+  TimedDataSpec spec{service_, "{[North]PS1.Ua} + {AE:[North]Q1}"};
+  Drain(executor_);
+}
+
 TEST_F(TimedDataTest, AliasValueUpdatesAfterAliasResolution) {
   node_value_variable_->ForwardData(scada::MakeReadResult(111));
 

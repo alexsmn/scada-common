@@ -70,7 +70,8 @@ TEST(ModelFrozenIds, NamespaceShortNames) {
                                                    "GDS",
                                                    "REPORT",
                                                    "OBJECT_TEMPLATE",
-                                                   "TEMPLATE_TAG"};
+                                                   "TEMPLATE_TAG",
+                                                   "SHORT_NAME"};
   ASSERT_EQ(std::size(kExpected), NamespaceIndexes::END);
   for (NamespaceIndex i = 0; i != NamespaceIndexes::END; ++i)
     EXPECT_EQ(GetNamespaceName(i), kExpected[i]) << "namespace index " << i;
@@ -95,7 +96,8 @@ TEST(ModelFrozenIds, NamespaceIndices) {
   EXPECT_EQ(NamespaceIndexes::REPORT, 36);
   EXPECT_EQ(NamespaceIndexes::OBJECT_TEMPLATE, 37);
   EXPECT_EQ(NamespaceIndexes::TEMPLATE_TAG, 38);
-  EXPECT_EQ(NamespaceIndexes::END, 39);
+  EXPECT_EQ(NamespaceIndexes::SHORT_NAME, 39);
+  EXPECT_EQ(NamespaceIndexes::END, 40);
 }
 
 // Representative node-id values spanning every domain. These are stored in
@@ -252,6 +254,10 @@ TEST(ModelFrozenIds, NodeIdValues) {
             15240u);
   // What a server tells web clients about the alarm tone.
   EXPECT_EQ(id::AlarmSoundByDefault.numeric_id(), 15241u);
+  // Short names of tag addresses.
+  EXPECT_EQ(data_items::id::ShortNameType.numeric_id(), 15252u);
+  EXPECT_EQ(data_items::id::ShortNames.numeric_id(), 15248u);
+  EXPECT_EQ(data_items::id::ShortNameType_Address.numeric_id(), 15251u);
   // Scheduled reports (ADR 0017).
   EXPECT_EQ(history::id::ReportType.numeric_id(), 15158u);
   EXPECT_EQ(history::id::Reports.numeric_id(), 15159u);
@@ -284,7 +290,7 @@ TEST(ModelFrozenIds, NodeIdValues) {
 // index every stored row NodeId carries. Both sides of each pair are persisted
 // in configuration databases, so the association is frozen too.
 TEST(ModelFrozenIds, ConfigTableRegistry) {
-  ASSERT_EQ(std::size(model::kConfigTables), 24u);
+  ASSERT_EQ(std::size(model::kConfigTables), 25u);
 
   const auto expect_entry =
       [](const model::ConfigTableEntry& entry, const NodeId& type_definition_id,
@@ -355,6 +361,8 @@ TEST(ModelFrozenIds, ConfigTableRegistry) {
                NamespaceIndexes::OBJECT_TEMPLATE, "data_items", "dedicated");
   expect_entry(tables[23], data_items::id::TemplateTagType,
                NamespaceIndexes::TEMPLATE_TAG, "data_items", "dedicated");
+  expect_entry(tables[24], data_items::id::ShortNameType,
+               NamespaceIndexes::SHORT_NAME, "data_items", "dedicated");
 
   ASSERT_EQ(std::size(model::kConfigTableGroups), 6u);
   EXPECT_EQ(model::kConfigTableGroups[0], "data_items");

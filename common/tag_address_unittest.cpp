@@ -5,6 +5,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace scada {
 namespace {
@@ -37,9 +39,20 @@ TEST(TagAddressIndexTest, SharedCases) {
     const std::string address = TakeUntil(line, '|');
     const std::string expected = TakeUntil(line, '|');
 
-    TagAddressIndex index;
+    std::vector<std::string> aliases;
+    ShortNames short_names;
     while (!Trimmed(line).empty()) {
-      const std::string alias = TakeUntil(line, ';');
+      const std::string entry = TakeUntil(line, ';');
+      const size_t assign = entry.find("]:=");
+      if (assign == std::string::npos) {
+        aliases.push_back(entry);
+        continue;
+      }
+      short_names.Add(entry.substr(1, assign - 1), entry.substr(assign + 3));
+    }
+
+    TagAddressIndex index{std::move(short_names)};
+    for (const std::string& alias : aliases) {
       const size_t equals = alias.find_last_of('=');
       ASSERT_NE(equals, std::string::npos);
       index.Add(

@@ -38,3 +38,4 @@ index,const_name,db_name,row_type,config_group,group_kind
 36,REPORT,REPORT,ReportType,history,dedicated
 37,OBJECT_TEMPLATE,OBJECT_TEMPLATE,ObjectTemplateType,data_items,dedicated
 38,TEMPLATE_TAG,TEMPLATE_TAG,TemplateTagType,data_items,dedicated
+39,SHORT_NAME,SHORT_NAME,ShortNameType,data_items,dedicated

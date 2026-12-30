@@ -932,4 +932,48 @@
     </References>
     <Value><uax:String></uax:String></Value>
   </UAVariable>
+  <!-- Short names of tag addresses: a project's `[Name]` in a tag address
+       stands for the text in Address, which may itself use other short names
+       (docs/product/vidicon-tag-addresses.md). -->
+  <UAObjectType NodeId="ns=1;i=15252" BrowseName="ShortNameType" SymbolicName="ShortNameType">
+    <DisplayName Locale="ru">Короткое имя</DisplayName>
+    <DisplayName Locale="en">Short name</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
+    </References>
+  </UAObjectType>
+  <UAObject NodeId="ns=1;i=15248" BrowseName="ShortNames" SymbolicName="ShortNames" ParentNodeId="i=85">
+    <DisplayName Locale="ru">Короткие имена</DisplayName>
+    <DisplayName Locale="en">Short names</DisplayName>
+    <References>
+      <Reference ReferenceType="Organizes" IsForward="false">i=85</Reference>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=15249</Reference>
+    </References>
+  </UAObject>
+  <UAObjectType NodeId="ns=1;i=15249" BrowseName="ShortNamesFolderType" SymbolicName="ShortNamesFolderType">
+    <DisplayName Locale="ru">ShortNamesFolderType</DisplayName>
+    <DisplayName Locale="en">ShortNamesFolderType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=61</Reference>
+    </References>
+  </UAObjectType>
+  <UAObject NodeId="ns=1;i=15250" BrowseName="&lt;ShortName&gt;" SymbolicName="ShortNamesFolderType_ShortNamePlaceholder" ParentNodeId="ns=1;i=15249">
+    <DisplayName>&lt;ShortName&gt;</DisplayName>
+    <References>
+      <Reference ReferenceType="Organizes" IsForward="false">ns=1;i=15249</Reference>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=15252</Reference>
+      <Reference ReferenceType="HasModellingRule">i=11508</Reference>
+    </References>
+  </UAObject>
+  <UAVariable NodeId="ns=1;i=15251" BrowseName="Address" SymbolicName="ShortNameType_Address" ParentNodeId="ns=1;i=15252" DataType="String">
+    <DisplayName Locale="ru">Адрес</DisplayName>
+    <DisplayName Locale="en">Address</DisplayName>
+    <Description>What the name in square brackets stands for in a tag address. May use other short names.</Description>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15252</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:String></uax:String></Value>
+  </UAVariable>
 </UANodeSet>

@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 
 class NodeEventProvider;
@@ -35,6 +36,9 @@ struct TimedDataContext {
       std::string_view server_uri,
       std::string_view uri)>
       namespace_index_for_server_uri_ = {};
+  // Replaces the project's short names, `[Name]`, in a tag address by what
+  // they stand for on the server (scada::ShortNames). Empty: there are none.
+  std::function<std::string(std::string_view address)> expand_short_names_ = {};
 };
 
 struct CoroutineTimedDataContext {
@@ -54,4 +58,7 @@ struct CoroutineTimedDataContext {
       std::string_view server_uri,
       std::string_view uri)>
       namespace_index_for_server_uri_ = {};
+  // Replaces the project's short names, `[Name]`, in a tag address by what
+  // they stand for on the server (scada::ShortNames). Empty: there are none.
+  std::function<std::string(std::string_view address)> expand_short_names_ = {};
 };

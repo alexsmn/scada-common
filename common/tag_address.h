@@ -1,10 +1,13 @@
 #pragma once
 
+#include "base/lifetime.h"
 #include "scada/node_id.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace scada {
@@ -23,8 +26,39 @@ struct TagAddress {
   std::string name;
 };
 
+// The short names of a project: `[Name]` in a tag address stands for the text
+// configured for it on the server, which may use other short names. The rule,
+// which the web client follows too (`tag-address.ts`):
+//
+// - The text is put in place of the name, brackets and all, and read again from
+//   the same place, until no short name is left.
+// - Letter case of the name does not count.
+// - A name that is not configured, or is configured with different texts, stays
+//   as written, and so does the rest of the address.
+// - Names standing for each other without end leave the address as written.
+class ShortNames {
+ public:
+  // Records that `name`, without its brackets, stands for `text`. An empty
+  // text is one that is not configured yet.
+  void Add(std::string_view name, std::string_view text);
+
+  // `address` with its short names replaced.
+  std::string Expand(std::string_view address) const;
+
+  // The number of different names.
+  size_t size() const { return texts_.size(); }
+
+ private:
+  // By the name in lower case; nullopt for a name with different texts.
+  std::unordered_map<std::string, std::optional<std::string>> texts_;
+};
+
 // Takes any text apart; one that is no address becomes a plain name.
 TagAddress ParseTagAddress(std::string_view text);
+
+// Whether `text` is a tag address -- it names a program or begins with a short
+// name -- and not a plain name.
+bool IsTagAddress(std::string_view text);
 
 // The data items by the aliases configured for them, asked which one a tag
 // address names. The rule, which the web client follows too
@@ -38,8 +72,13 @@ TagAddress ParseTagAddress(std::string_view text);
 //    own takes the item of that program's data server, `Program.Name` or
 //    `Program.NameDA` of any version.
 // 4. Several different items match: none is chosen.
+//
+// Short names are replaced first, in the address and in the aliases alike.
 class TagAddressIndex {
  public:
+  explicit TagAddressIndex(ShortNames short_names = {})
+      : short_names_{std::move(short_names)} {}
+
   // What an address names. `node_id` is null when nothing matches and when
   // several items do, which `ambiguous` tells apart.
   struct Match {
@@ -51,6 +90,10 @@ class TagAddressIndex {
   void Add(std::string_view alias, const NodeId& target);
 
   Match Find(std::string_view address) const;
+
+  const ShortNames& short_names() const SCADA_LIFETIME_BOUND {
+    return short_names_;
+  }
 
   // The number of aliases recorded.
   size_t size() const { return size_; }
@@ -66,6 +109,7 @@ class TagAddressIndex {
                       const std::string& key,
                       std::string_view host);
 
+  ShortNames short_names_;
   size_t size_ = 0;
   Entries by_name_;
   // By `Program.Name\Item` without version and `DA`: what rule 3 looks up.

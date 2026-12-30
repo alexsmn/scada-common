@@ -4,6 +4,7 @@
 #   web/apps/app/src/features/displays/modus/tag-address.test.ts (a copy)
 #
 # <address> | <answer> | <alias>=<item>; <alias>=<item>...
+# An entry `[Name]:=text` before the aliases configures a short name.
 # The answer is an item's number, `none` when no alias matches, or `many` when
 # several items match and none may be chosen. All names here are made up.
 
@@ -50,6 +51,32 @@ Demo.IEC104.3\PS1.TIT.Ua | 1 | Demo.IEC104.3\PS1.TIT.Ua=1
 {AE:Demo.IEC104AE.1\PS1.Q1} | none | Demo.Share.1\PS1.Q1=1; PS1.Q1=2
 {AE:[North]PS1.Q1} | 1 | [North]PS1.Q1=1
 {Demo.IEC104.3\PS1.Q1} | none | Demo.IEC104AE.1\PS1.Q1=1
+
+# A short name of the project, `[Name]:=text`, stands for its text, in the
+# display's address and in an alias alike.
+{[Link]PS1.Ua} | 1 | [Link]:=Demo.IEC104.3\; Demo.IEC104.3\PS1.Ua=1; Demo.IEC104.3\PS2.Ua=2
+{[Link]\PS1.Ua} | 1 | [Link]:=Demo.IEC104.3; Demo.IEC104.3\PS1.Ua=1
+{[LINK]PS1.Ua} | 1 | [Link]:=Demo.IEC104.3\; Demo.IEC104.3\PS1.Ua=1
+{Demo.IEC104.3\PS1.Ua} | 1 | [Link]:=Demo.IEC104.3\; [Link]PS1.Ua=1
+{[Link]PS1.Ua} | 1 | [Link]:=Demo.IEC104.3\; [Link]PS1.Ua=1
+{\\HOST1\[Link]PS1.Ua} | 1 | [Link]:=Demo.IEC104.3\; Demo.IEC104.3\PS1.Ua=1
+{[Link]PS1.Ua} | 1 | [Link]:=\\HOST1\Demo.IEC104.3\; \\HOST1\Demo.IEC104.3\PS1.Ua=1; Demo.IEC104.3\PS1.Ua=2
+{Demo.IEC104.3\[Bay]Ua} | 1 | [Bay]:=PS1.; Demo.IEC104.3\PS1.Ua=1
+# It may use other short names, and an address several.
+{[Sums]Total} | 1 | [Share]:=Demo.Share.1; [Sums]:=[Share]\Sums.; Demo.Share.1\Sums.Total=1
+{[Link]\[Bay]Ua} | 1 | [Link]:=Demo.IEC104.3; [Bay]:=PS1.; Demo.IEC104.3\PS1.Ua=1
+# One for an alarm server.
+{[Alarms]PS1.Q1} | 1 | [Alarms]:=AE:Demo.IEC104AE.1\; Demo.IEC104.3\PS1.Q1=1
+{AE:[Alarms]PS1.Q1} | 1 | [Alarms]:=Demo.IEC104AE.1\; Demo.IEC104.3\PS1.Q1=1
+# One that is not configured, or has two texts, stays as written.
+{[South]PS1.Ua} | none | [Link]:=Demo.IEC104.3\; Demo.IEC104.3\PS1.Ua=1
+{[South]PS1.Ua} | 1 | [Link]:=Demo.IEC104.3\; [South]PS1.Ua=1
+{[Link]PS1.Ua} | none | [Link]:=Demo.IEC104.3\; [link]:=Demo.IEC104.2\; Demo.IEC104.3\PS1.Ua=1
+{[Link]PS1.Ua} | 1 | [Link]:=Demo.IEC104.3\; [link]:=Demo.IEC104.3\; Demo.IEC104.3\PS1.Ua=1
+{Demo.IEC104.3\PS1[Ua} | 1 | [Link]:=Demo.IEC104.3\; Demo.IEC104.3\PS1[Ua=1
+# Two that stand for each other without end.
+{[A]PS1.Ua} | none | [A]:=[B]; [B]:=[A]; Demo.IEC104.3\PS1.Ua=1
+{[A]PS1.Ua} | 1 | [A]:=[A]x; [A]PS1.Ua=1
 
 # What an alias has always been: a plain name, letter for letter.
 u35_s1 | 1 | u35_s1=1; U35_S1=2

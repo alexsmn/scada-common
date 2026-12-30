@@ -26,6 +26,13 @@ class FakeTimedDataService : public TimedDataService {
     return FindOrNull(formulas, std::string{formula});
   }
 
+  std::string ExpandShortNames(std::string_view address) const override {
+    const auto i = expanded.find(std::string{address});
+    return i == expanded.end() ? std::string{address} : i->second;
+  }
+
   std::unordered_map<scada::NodeId, std::shared_ptr<TimedData>> nodes;
   std::unordered_map<std::string, std::shared_ptr<TimedData>> formulas;
+  // What an address using short names stands for.
+  std::unordered_map<std::string, std::string> expanded;
 };

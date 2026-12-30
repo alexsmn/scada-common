@@ -3,6 +3,7 @@
 #include "common/coroutine_service_resolver.h"
 #include "common/format.h"
 #include "common/scada_expression.h"
+#include "common/tag_address.h"
 #include "model/namespaces.h"
 #include "model/node_id_util.h"
 #include "node_service/node_service.h"
@@ -63,9 +64,16 @@ TimedDataServiceImpl::TimedDataServiceImpl(CoroutineTimedDataContext&& context)
           .namespace_index_for_uri_ =
               std::move(context.namespace_index_for_uri_),
           .namespace_index_for_server_uri_ =
-              std::move(context.namespace_index_for_server_uri_)}} {}
+              std::move(context.namespace_index_for_server_uri_),
+          .expand_short_names_ = std::move(context.expand_short_names_)}} {}
 
 TimedDataServiceImpl::~TimedDataServiceImpl() {}
+
+std::string TimedDataServiceImpl::ExpandShortNames(
+    std::string_view address) const {
+  return expand_short_names_ ? expand_short_names_(address)
+                             : std::string{address};
+}
 
 std::optional<scada::NodeId> TimedDataServiceImpl::ResolveNodeId(
     std::string_view name) const {
@@ -139,7 +147,7 @@ std::shared_ptr<TimedData> TimedDataServiceImpl::GetFormulaTimedData(
           UnbraceOperand(expression->items[i].name);
       // The alias resolver drops the braces, since a Vidicon display writes
       // every tag address in them. A plain name keeps the Server's reading.
-      if (operand.starts_with('{') && !operand.contains('\\')) {
+      if (operand.starts_with('{') && !scada::IsTagAddress(operand)) {
         operands[i] = std::make_shared<ErrorTimedData>(
             std::string{operand},
             ToString16(scada::Status{scada::StatusCode::Bad_WrongNodeId}));
