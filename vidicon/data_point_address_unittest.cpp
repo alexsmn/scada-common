@@ -8,15 +8,15 @@ namespace scada::vidicon {
 
 TEST(DataPointAddress, ParseOpcDaAddress) {
   EXPECT_EQ(
-      ParseDataPointAddress(LR"(VIDICON.Share.1\Стройфарфор.ТС.ВВ-10 ЭГД s3)"),
+      ParseDataPointAddress(LR"(VIDICON.Share.1\РЎРµРІРµСЂРЅР°СЏ.РўРЎ.Р’Р’-10 РІРІРѕРґ s3)"),
       DataPointAddress{.opc_address =
-                           LR"(VIDICON.Share.1\Стройфарфор.ТС.ВВ-10 ЭГД s3)"});
+                           LR"(VIDICON.Share.1\РЎРµРІРµСЂРЅР°СЏ.РўРЎ.Р’Р’-10 РІРІРѕРґ s3)"});
 }
 
 TEST(DataPointAddress, ParseOpcAeAddress) {
-  EXPECT_EQ(ParseDataPointAddress(
-                LR"(AE:VIDICON.Share.1\Стройфарфор.ТС.ВВ-10 ЭГД s3)"),
-            std::nullopt);
+  EXPECT_EQ(
+      ParseDataPointAddress(LR"(AE:VIDICON.Share.1\РЎРµРІРµСЂРЅР°СЏ.РўРЎ.Р’Р’-10 РІРІРѕРґ s3)"),
+      std::nullopt);
 }
 
 TEST(DataPointAddress, ParseVidiconAddress) {
