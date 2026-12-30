@@ -86,12 +86,20 @@ void TimedDataImpl::SetNode(const NodeRef& node) {
 void TimedDataImpl::FetchSharedFormat() {
   CoSpawn(executor_,
           [weak_self = weak_from_this(), node = node_]() -> Awaitable<void> {
+            // `node` borrows the node service, which goes after this object at
+            // a sign-out. Weak, as holding the object would keep it past that.
+            if (weak_self.expired())
+              co_return;
             co_await FetchNode(node);
+            if (weak_self.expired())
+              co_return;
             const NodeRef format =
                 node.target(scada::data_items::id::HasAnalogFormat);
             if (!format)
               co_return;
             co_await FetchChildren(format);
+            if (weak_self.expired())
+              co_return;
             (void)co_await FetchTypeChainStatus(format.type_definition());
             if (const auto self = weak_self.lock();
                 self && self->node_ == node) {

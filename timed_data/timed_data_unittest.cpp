@@ -538,41 +538,55 @@ TEST_F(TimedDataTest, AFormulasHistoryIsComputedFromItsNodesHistory) {
   EXPECT_EQ(spec.ready_from(), from);
 }
 
+// An analog item that names a shared format, itself loaded with its type; the
+// format is not loaded yet.
+class SharedFormatTest : public TimedDataTest {
+ protected:
+  inline static const scada::NodeId kItemId{1, scada::NamespaceIndexes::TIT};
+  inline static const scada::NodeId kFormatId{
+      1, scada::NamespaceIndexes::ANALOG_FORMAT};
+
+  SharedFormatTest() {
+    namespace di = scada::data_items::id;
+    for (const scada::NodeState& state : GetScadaNodeStates())
+      fake_node_service_.Add(state);
+    fake_node_service_.Add(
+        {.node_id = kItemId,
+         .node_class = scada::NodeClass::Variable,
+         .type_definition_id = di::AnalogItemType,
+         .references = {{.reference_type_id = di::HasAnalogFormat,
+                         .node_id = kFormatId}}});
+    fake_node_service_.Add(
+        {.node_id = kFormatId, .type_definition_id = di::AnalogFormatType});
+    fake_node_service_.SetFetchStatus(kFormatId, NodeFetchStatus::None);
+  }
+
+  std::unique_ptr<TimedDataService> CreateService() {
+    return CreateTimedDataService(TimedDataContext{
+        .executor_ = executor_,
+        .alias_resolver_ = alias_resolver_.AsStdFunction(),
+        .node_service_ = fake_node_service_,
+        .data_services_ = MakeTimedDataServices(history_service_),
+        .node_event_provider_ = node_event_provider_});
+  }
+
+  FakeNodeService fake_node_service_{
+      {.monitored_item_service = &monitored_item_service_,
+       .monitored_item_executor = executor_}};
+};
+
 // The shared format an item names is a node of its own, loaded after the item.
 // A value that came once and stands still is shown by it all the same: whoever
 // shows the value is told when the format is there.
-TEST_F(TimedDataTest, ObserversAreToldWhenTheSharedFormatIsLoaded) {
-  namespace di = scada::data_items::id;
-  static constexpr scada::NodeId kItemId{1, scada::NamespaceIndexes::TIT};
-  static constexpr scada::NodeId kFormatId{
-      1, scada::NamespaceIndexes::ANALOG_FORMAT};
-
-  FakeNodeService node_service{
-      {.monitored_item_service = &monitored_item_service_,
-       .monitored_item_executor = executor_}};
-  for (const scada::NodeState& state : GetScadaNodeStates())
-    node_service.Add(state);
-  node_service.Add({.node_id = kItemId,
-                    .node_class = scada::NodeClass::Variable,
-                    .type_definition_id = di::AnalogItemType,
-                    .references = {{.reference_type_id = di::HasAnalogFormat,
-                                    .node_id = kFormatId}}});
-  node_service.Add(
-      {.node_id = kFormatId, .type_definition_id = di::AnalogFormatType});
-  node_service.SetFetchStatus(kFormatId, NodeFetchStatus::None);
+TEST_F(SharedFormatTest, ObserversAreToldWhenTheSharedFormatIsLoaded) {
   const scada::base::AsyncCompletion format_arrives{executor_};
-  node_service.SetFetchHandler(
+  fake_node_service_.SetFetchHandler(
       kFormatId, [&](const NodeFetchStatus&) -> Awaitable<void> {
         co_await format_arrives.Wait();
-        node_service.SetFetchStatus(kFormatId, NodeFetchStatus::Max);
+        fake_node_service_.SetFetchStatus(kFormatId, NodeFetchStatus::Max);
       });
 
-  const auto service = CreateTimedDataService(TimedDataContext{
-      .executor_ = executor_,
-      .alias_resolver_ = alias_resolver_.AsStdFunction(),
-      .node_service_ = node_service,
-      .data_services_ = MakeTimedDataServices(history_service_),
-      .node_event_provider_ = node_event_provider_});
+  const auto service = CreateService();
   TimedDataSpec spec{*service, kItemId};
   int current_changes = 0;
   spec.property_change_handler = [&](const PropertySet& properties) {
@@ -586,6 +600,23 @@ TEST_F(TimedDataTest, ObserversAreToldWhenTheSharedFormatIsLoaded) {
   format_arrives.Complete();
   Drain(executor_);
   EXPECT_EQ(current_changes, 1);
+}
+
+// At a sign-out the node service goes after the timed data, so what the item
+// had yet to load is not asked for once the item is gone.
+TEST_F(SharedFormatTest, AnItemGoneBeforeItsFormatIsLoadedAsksForNothing) {
+  bool asked = false;
+  fake_node_service_.SetFetchHandler(
+      kFormatId, [&](const NodeFetchStatus&) -> Awaitable<void> {
+        asked = true;
+        co_return;
+      });
+  {
+    const auto service = CreateService();
+    TimedDataSpec spec{*service, kItemId};
+  }
+  Drain(executor_);
+  EXPECT_FALSE(asked);
 }
 
 TEST_F(TimedDataTest, DataServicesHistoryCallbackUsesCoroutineAdapter) {
