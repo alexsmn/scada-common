@@ -256,6 +256,7 @@ TsFormatType_OpenLabel,data_items
 TsFormats,data_items
 TsFormatsFolderType,data_items
 UserExtensionType,security
+UserExtensionType_ExternalIdentities,security
 UserExtensionType_GetProfile,security
 UserExtensionType_MultiSessions,security
 UserExtensionType_PasswordRevision,security
@@ -263,6 +264,9 @@ UserExtensionType_ProfileJson,security
 UserExtensionType_ProfileRevision,security
 UserExtensionType_SaveProfile,security
 UserExtensions,security
+UserExtensions_GetExternalIdentities,security
+UserExtensions_LinkExternalIdentity,security
+UserExtensions_UnlinkExternalIdentity,security
 UserExtensionsFolderType,security
 UserExtensionsFolderType_UserExtensionPlaceholder,security
 UserType,security

@@ -338,6 +338,18 @@
     </References>
     <Value><uax:UInt64>0</uax:UInt64></Value>
   </UAVariable>
+  <!-- Who may sign in as the account through an OpenID provider: a line "<user id> <issuer> <subject>" each. Changed by
+       UserExtensions.LinkExternalIdentity and UnlinkExternalIdentity. -->
+  <UAVariable NodeId="ns=1;i=15243" BrowseName="ExternalIdentities" SymbolicName="UserExtensionType_ExternalIdentities" ParentNodeId="ns=1;i=15144" DataType="String">
+    <DisplayName Locale="ru">Внешние учётные записи</DisplayName>
+    <DisplayName Locale="en">External identities</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=15144</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:String></uax:String></Value>
+  </UAVariable>
   <UAMethod NodeId="ns=1;i=15148" BrowseName="SaveProfile" SymbolicName="UserExtensionType_SaveProfile" ParentNodeId="ns=1;i=15144">
     <DisplayName Locale="ru">Сохранить профиль</DisplayName>
     <DisplayName Locale="en">Save profile</DisplayName>
@@ -376,6 +388,29 @@
       <Reference ReferenceType="HasTypeDefinition">ns=1;i=15149</Reference>
     </References>
   </UAObject>
+  <!-- (userName, issuer, subject), (userName, issuer, subject) and (userName) -> (issuers[], subjects[]). For
+       administrators. -->
+  <UAMethod NodeId="ns=1;i=15244" BrowseName="LinkExternalIdentity" SymbolicName="UserExtensions_LinkExternalIdentity" ParentNodeId="ns=1;i=15151">
+    <DisplayName Locale="ru">Связать с внешней учётной записью</DisplayName>
+    <DisplayName Locale="en">Link external identity</DisplayName>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15151</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15245" BrowseName="UnlinkExternalIdentity" SymbolicName="UserExtensions_UnlinkExternalIdentity" ParentNodeId="ns=1;i=15151">
+    <DisplayName Locale="ru">Отвязать внешнюю учётную запись</DisplayName>
+    <DisplayName Locale="en">Unlink external identity</DisplayName>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15151</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15246" BrowseName="GetExternalIdentities" SymbolicName="UserExtensions_GetExternalIdentities" ParentNodeId="ns=1;i=15151">
+    <DisplayName Locale="ru">Получить внешние учётные записи</DisplayName>
+    <DisplayName Locale="en">Get external identities</DisplayName>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15151</Reference>
+    </References>
+  </UAMethod>
   <UAObjectType NodeId="ns=1;i=430" BrowseName="RoleSetContainerType" SymbolicName="RoleSetContainerType">
     <DisplayName>RoleSetContainerType</DisplayName>
     <References>
