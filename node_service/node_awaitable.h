@@ -4,12 +4,27 @@
 #include "scada/co_result.h"
 #include "scada/status.h"
 
+#include <chrono>
+
 namespace scada {
 class NodeId;
 }
 
 class NodeRef;
 class NodeService;
+
+// How long a node whose read failed is left alone before it is read again.
+inline constexpr std::chrono::milliseconds kNodeRereadPause =
+    std::chrono::seconds{5};
+
+// Whether a read that ended in the bad `status` may do better later. Refused
+// and missing are answers.
+bool MayReadLater(const scada::Status& status);
+
+// For a view that asks for a failed node again by itself: nobody tells it that
+// the node may be read now.
+Awaitable<void> WaitToReread(AnyExecutor executor,
+                             std::chrono::milliseconds pause);
 
 Awaitable<void> FetchNode(const NodeRef& node);
 Awaitable<void> FetchChildren(const NodeRef& node);

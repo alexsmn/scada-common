@@ -5,6 +5,7 @@
 #include "model/data_items_node_ids.h"
 #include "model/devices_node_ids.h"
 #include "model/scada_node_ids.h"
+#include "node_service/node_awaitable.h"
 #include "node_service/node_service.h"
 
 bool IsSubtypeOf(NodeRef type_definition, const scada::NodeId& supertype_id) {
@@ -20,18 +21,17 @@ bool IsInstanceOf(const NodeRef& node,
   return IsSubtypeOf(node.type_definition(), type_definition_id);
 }
 
-Awaitable<void> FetchTypeHierarchy(NodeRef node) {
+scada::CoStatus FetchTypeHierarchy(NodeRef node) {
   // A cyclic or pathological type graph must not spin the walk forever. Real
   // OPC UA type chains are a handful of hops deep.
   constexpr int kMaxTypeChainHops = 32;
   NodeRef type = node.type_definition();
   for (int hop = 0; type && hop < kMaxTypeChainHops; ++hop) {
-    if (!type.fetched())
-      type = co_await type.Fetch(NodeFetchStatus::NodeOnly);
-    if (!type)
-      break;
+    if (scada::Status status = co_await FetchNodeStatus(type); !status)
+      co_return status;
     type = type.supertype();
   }
+  co_return scada::StatusCode::Good;
 }
 
 std::vector<NodeRef> GetCreatableChildTypes(const NodeRef& node) {

@@ -1,5 +1,7 @@
 #include "node_service/v3/node_model_impl.h"
 
+#include "node_service/node_awaitable.h"
+
 #include "base/auto_reset.h"
 #include "base/awaitable.h"
 #include "base/check.h"
@@ -66,13 +68,6 @@ bool IsSameNodeState(const scada::NodeState& a, const scada::NodeState& b) {
          a.reference_type_id == b.reference_type_id &&
          a.supertype_id == b.supertype_id && a.attributes == b.attributes &&
          a.references == b.references;
-}
-
-// Whether a read that failed with `status` may do better later. Refused and
-// missing are answers.
-bool MayPass(const scada::Status& status) {
-  return status.code() != scada::StatusCode::Bad_UserAccessDenied &&
-         status.code() != scada::StatusCode::Bad_WrongNodeId;
 }
 
 bool IsPropertyReference(const scada::ReferenceDescription& reference) {
@@ -277,7 +272,7 @@ void NodeModelImpl::OnFetchError(NodeFetchStatus part, scada::Status&& status) {
     return;
 
   rereading_status_ = Without(rereading_status_, part);
-  if (MayPass(status)) {
+  if (MayReadLater(status)) {
     failed_status_ |= part;
     reread_time_ = std::chrono::steady_clock::now() + service_.reread_pause_;
   } else {
@@ -315,11 +310,6 @@ void NodeModelImpl::StartReread() {
     return;
   rereading_status_ |= parts;
   OnFetchRequested(parts);
-}
-
-void NodeModelImpl::RereadAfterChange() {
-  reread_time_ = {};
-  StartReread();
 }
 
 bool NodeModelImpl::IsAnswered(NodeFetchStatus requested_status) const {
@@ -699,6 +689,7 @@ void NodeModelImpl::OnNodeDeleted() {
   failed_status_ = NodeFetchStatus::None;
   rereading_status_ = NodeFetchStatus::None;
   status_ = scada::StatusCode::Bad_WrongNodeId;
+  children_status_ = scada::StatusCode::Bad_WrongNodeId;
   AddFetchStatus(NodeFetchStatus::Max);
   NotifyFetched();
   NotifyCallbacks();
@@ -709,7 +700,8 @@ void NodeModelImpl::OnNodeAddedAgain() {
     return;
   deleted_ = false;
   failed_status_ = NodeFetchStatus::NodeAndChildren;
-  RereadAfterChange();
+  reread_time_ = {};
+  StartReread();
 }
 
 void NodeModelImpl::AddFetchStatus(NodeFetchStatus fetch_status) {

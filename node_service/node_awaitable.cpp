@@ -1,5 +1,6 @@
 #include "node_service/node_awaitable.h"
 
+#include "base/callback_awaitable.h"
 #include "node_service/node_service.h"
 #include "scada/co_result.h"
 
@@ -75,6 +76,19 @@ auto AwaitPendingNodes(NodeService& node_service,
 }
 
 }  // namespace
+
+bool MayReadLater(const scada::Status& status) {
+  return status.code() != scada::StatusCode::Bad_UserAccessDenied &&
+         status.code() != scada::StatusCode::Bad_WrongNodeId;
+}
+
+Awaitable<void> WaitToReread(AnyExecutor executor,
+                             std::chrono::milliseconds pause) {
+  co_await CallbackToAwaitable<>(executor, [executor, pause](auto done) {
+    PostDelayedTask(executor, pause,
+                    [done = std::move(done)]() mutable { done(); });
+  });
+}
 
 Awaitable<void> FetchNode(const NodeRef& node) {
   (void)co_await FetchNodeStatus(node);

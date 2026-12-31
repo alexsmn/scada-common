@@ -103,9 +103,6 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   scada::Status GetStatus() const { return status_; }
   scada::Status GetChildrenStatus() const { return children_status_; }
 
-  // Reads the failed parts again at once: the server reported a change.
-  void RereadAfterChange();
-
   // Whether the last read of `part` failed in a way that may pass.
   bool HasFailed(NodeFetchStatus part) const {
     return Includes(failed_status_, part);

@@ -3,6 +3,7 @@
 #include "base/any_executor.h"
 #include "base/async_completion.h"
 #include "events/view_events_subscription.h"
+#include "node_service/node_awaitable.h"
 #include "node_service/node_events.h"
 #include "node_service/node_service.h"
 #include "node_service/node_subscription_table.h"
@@ -52,7 +53,7 @@ struct NodeServiceImplContext {
 
   // How long a node whose read failed is left alone before it is read again
   // for whoever asks. Views ask at every repaint and every change.
-  std::chrono::milliseconds reread_pause_ = std::chrono::seconds{5};
+  std::chrono::milliseconds reread_pause_ = kNodeRereadPause;
 };
 
 // Node-model map shared between the service and its models. Models
@@ -197,10 +198,6 @@ class NodeServiceImpl : private NodeServiceImplContext,
   // runs share one further read, and only so many nodes are read at once, so a
   // burst of events costs no burst of requests.
   void RequestRefresh(const scada::NodeId& node_id);
-  // Reads at once what failed of a resident node, which RequestRefresh leaves
-  // out. Only for a change the server has just reported: made after each
-  // failure, it would leave no pause between the reads.
-  void RereadAfterChange(const scada::NodeId& node_id);
   void StartQueuedRefreshes();
   Awaitable<void> RefreshNode(std::shared_ptr<NodeModelImpl> model);
   void OnRefreshFinished(const scada::NodeId& node_id);
@@ -283,6 +280,9 @@ class NodeServiceImpl : private NodeServiceImplContext,
   // Entries are cleared when the fetch resolves.
   std::set<scada::NodeId> node_fetch_in_flight_;
   std::set<scada::NodeId> children_fetch_in_flight_;
+  // Deleted and created again during such a fetch. They are read once it is
+  // over, and its answer is dropped.
+  std::set<scada::NodeId> added_while_fetched_;
 
   // Refreshes; see RequestRefresh.
   enum class RefreshState { Queued, Running, RunningAndChangedAgain };

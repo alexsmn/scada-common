@@ -680,20 +680,31 @@ TEST_F(V3NodeServiceRereadTest, ANodeCreatedAgainIsRead) {
   EXPECT_FALSE(node_service_->GetNode(Id()).browse_name().empty());
 }
 
-// A change is read at once, and if that fails, not again before the pause.
-TEST_F(V3NodeServiceRereadTest, AChangeOfAFailedNodeIsReadOnce) {
+// The answer to the read asked for before the deletion is not the new node's.
+TEST_F(V3NodeServiceRereadTest, ANodeCreatedAgainDuringAReadIsReadAfterIt) {
+  node_service_->GetNode(Id()).StartFetch(NodeFetchStatus::NodeAndChildren);
+  view_events_->OnModelChanged(
+      {.node_id = Id(), .verb = scada::ModelChangeEvent::NodeDeleted});
+  EXPECT_EQ(node_service_->GetNode(Id()).children_status().code(),
+            scada::StatusCode::Bad_WrongNodeId);
+  view_events_->OnModelChanged(
+      {.node_id = Id(), .verb = scada::ModelChangeEvent::NodeAdded});
+  Drain(executor_);
+  EXPECT_EQ(fetcher_->node_reads, 2);
+  EXPECT_EQ(fetcher_->children_reads, 2);
+  EXPECT_TRUE(FetchNodeAndChildren());
+}
+
+// An import reports thousands of changes, and does not call for as many reads.
+TEST_F(V3NodeServiceRereadTest, AChangeDoesNotShortenThePause) {
   MakeService(std::chrono::hours{1});
-  for (const scada::StatusCode failure :
-       {scada::StatusCode::Bad_Timeout, scada::StatusCode::Bad_Disconnected}) {
-    fetcher_->node_status = scada::StatusCode::Bad_Timeout;
-    EXPECT_FALSE(FetchNode());
-    fetcher_->node_status = failure;
-    const int node_reads = fetcher_->node_reads;
-    view_events_->OnModelChanged(
-        {.node_id = Id(), .verb = scada::ModelChangeEvent::ReferenceAdded});
-    Drain(executor_);
-    EXPECT_EQ(fetcher_->node_reads, node_reads + 1);
-  }
+  fetcher_->node_status = scada::StatusCode::Bad_Timeout;
+  EXPECT_FALSE(FetchNode());
+  const int node_reads = fetcher_->node_reads;
+  view_events_->OnModelChanged(
+      {.node_id = Id(), .verb = scada::ModelChangeEvent::ReferenceAdded});
+  Drain(executor_);
+  EXPECT_EQ(fetcher_->node_reads, node_reads);
 }
 
 // The children were read before the change, and the node after it.

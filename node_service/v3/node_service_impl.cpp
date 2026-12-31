@@ -322,6 +322,7 @@ void NodeServiceImpl::OnModelChanged(const scada::ModelChangeEvent& event) {
     // unregisters itself, and a later GetNode starts from a fresh model.
     if (auto node = FindNodeModel(event.node_id))
       node->OnModelChanged(event);
+    added_while_fetched_.erase(event.node_id);
     RemoveFromKeepAlive(event.node_id);
     return;
   }
@@ -330,7 +331,13 @@ void NodeServiceImpl::OnModelChanged(const scada::ModelChangeEvent& event) {
     // Resident only if somebody still holds it from before a deletion.
     if (const std::shared_ptr<NodeModelImpl> node =
             FindNodeModel(event.node_id)) {
-      node->OnNodeAddedAgain();
+      // What is being read was asked for before the deletion.
+      if (node_fetch_in_flight_.contains(event.node_id) ||
+          children_fetch_in_flight_.contains(event.node_id)) {
+        added_while_fetched_.insert(event.node_id);
+      } else {
+        node->OnNodeAddedAgain();
+      }
     }
     return;
   }
@@ -341,7 +348,6 @@ void NodeServiceImpl::OnModelChanged(const scada::ModelChangeEvent& event) {
   // Observers hear of the change at once above, as they do for a node that is
   // not resident, and again once its new state is in.
   RequestRefresh(event.node_id);
-  RereadAfterChange(event.node_id);
 }
 
 void NodeServiceImpl::OnNodeSemanticsChanged(
@@ -353,7 +359,6 @@ void NodeServiceImpl::OnNodeSemanticsChanged(
 
   // They are told again once the new state of a resident node is in.
   RequestRefresh(event.node_id);
-  RereadAfterChange(event.node_id);
 }
 
 void NodeServiceImpl::OnFetchNode(const scada::NodeId& node_id,
@@ -435,13 +440,15 @@ void NodeServiceImpl::SpawnFetch(const scada::NodeId& node_id,
                 ProcessFetchedChildren(node_id, std::move(*references));
               } else if (references.status().code() ==
                          scada::StatusCode::Bad_Disconnected) {
-                ChildrenFetchSettled(node_id);
+                children_fetch_in_flight_.erase(node_id);
                 Park(pin, NodeFetchStatus::ChildrenOnly, references.status());
+                OnFetchSettled(node_id);
               } else {
                 // First, so that whoever is told of the failure can ask again.
-                ChildrenFetchSettled(node_id);
+                children_fetch_in_flight_.erase(node_id);
                 ProcessFetchError(node_id, NodeFetchStatus::ChildrenOnly,
                                   references.status());
+                OnFetchSettled(node_id);
               }
             });
   }
@@ -486,14 +493,15 @@ void NodeServiceImpl::OnNodeFetchEnded(const scada::NodeId& node_id) {
 }
 
 void NodeServiceImpl::OnFetchSettled(const scada::NodeId& node_id) {
+  if (added_while_fetched_.contains(node_id) &&
+      !node_fetch_in_flight_.contains(node_id) &&
+      !children_fetch_in_flight_.contains(node_id)) {
+    added_while_fetched_.erase(node_id);
+    if (const std::shared_ptr<NodeModelImpl> node = FindNodeModel(node_id))
+      node->OnNodeAddedAgain();
+  }
   if (refreshes_after_fetch_.erase(node_id) != 0)
     RequestRefresh(node_id);
-}
-
-void NodeServiceImpl::RereadAfterChange(const scada::NodeId& node_id) {
-  // Kept, since the read may let go of the node.
-  if (const std::shared_ptr<NodeModelImpl> model = FindNodeModel(node_id))
-    model->RereadAfterChange();
 }
 
 void NodeServiceImpl::RequestRefresh(const scada::NodeId& node_id) {

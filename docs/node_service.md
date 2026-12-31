@@ -225,11 +225,21 @@ in anew, and its children were taken for read although nobody had asked for them
   `ObjectTreeModel`), so it must not turn unread under them. `Fetch()` resumes
   with the new answer.
 - Another failure is not reported to the observers; a success is reported as a
-  first read. A change the server reported meanwhile is read once the node is
+  first read. A change the server reported meanwhile does not shorten the pause,
+  since an import reports thousands of them, and is read once the node is
   back (`NodeServiceImpl::RequestRefresh`).
 - A part that waits for its server fails as well once the other part has failed,
   or a request for both would wait with it. Without a connection nothing is read again,
   and the old failure is the answer.
+
+- A node deleted and created again under the same id while somebody holds it is
+  read like a failed one. The answer to a read asked for before the deletion is
+  dropped.
+
+A view that needs the node to show anything asks again by itself, since nobody
+tells it when to: `MayReadLater` and `WaitToReread`. `NodeTableModel` loads the
+table again, a row of a configuration tree goes on saying that it is loading,
+and a row of the object tree goes on waiting for its value.
 
 `ServiceNodeFetcher::FetchChildren` passes a `Bad_Timeout` or `Bad_Disconnected`
 of the one browse on as a `Bad_Timeout`. It used to take them for a node without
