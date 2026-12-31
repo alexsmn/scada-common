@@ -368,6 +368,42 @@ TEST_F(NodeRefreshTest, NewChildrenOfAServerThatIsDownDoNotStopRefreshes) {
   EXPECT_EQ(children[0].display_name(), u"Child");
 }
 
+// The first load of a folder's children waits for a server that is down. The
+// folder itself is loaded, and follows its changes meanwhile.
+TEST_F(NodeRefreshTest, AFolderWhoseChildrenStillLoadFollowsItsChanges) {
+  fetcher_->children[kNode] = {{scada::id::Organizes, true, kNewChild}};
+  fetcher_->down.insert(kNewChild);
+  const NodeRef node = Load(kNode, NodeFetchStatus::NodeAndChildren);
+  ASSERT_TRUE(node.fetched());
+  ASSERT_FALSE(node.children_fetched());
+
+  Rename(kNode, u"After");
+  ReportSemanticChange(kNode);
+  Drain();
+  EXPECT_EQ(node.display_name(), u"After");
+}
+
+// The owner's read of a property is answered late, after a later read of the
+// property itself.
+TEST_F(NodeRefreshTest, ASlowerReadDoesNotBringBackAnOlderPropertyValue) {
+  Load(kNode, NodeFetchStatus::NodeAndChildren);
+  const NodeRef property = node_service_.GetNode(kProperty);
+
+  fetcher_->hold_only = kProperty;
+  fetcher_->nodes[kProperty].attributes.value = scada::Variant{2};
+  ReportSemanticChange(kNode);
+  Drain();
+  fetcher_->hold_only = {};
+  fetcher_->nodes[kProperty].attributes.value = scada::Variant{3};
+  ReportSemanticChange(kProperty);
+  Drain();
+  ASSERT_EQ(property.value(), scada::Variant{3});
+
+  fetcher_->Release();
+  Drain();
+  EXPECT_EQ(property.value(), scada::Variant{3});
+}
+
 // A sign-out while a refresh waits for a new child.
 TEST(NodeRefreshLifetimeTest, ARefreshOutlivingTheServiceDoesNothing) {
   TestExecutor executor;

@@ -151,6 +151,11 @@ TEST_F(ServiceNodeFetcherTest, RefetchKeepsWhatCannotBeRead) {
   const auto before = FetchNode(node_id);
   ASSERT_TRUE(before.ok());
 
+  // The service keeps the parent among the references too, and adds it itself.
+  scada::NodeState previous = *before;
+  previous.references.push_back(
+      {before->reference_type_id, false, before->parent_id});
+
   ON_CALL(address_space_, Browse(testing::_, testing::_))
       .WillByDefault([](scada::ServiceContext,
                         std::vector<scada::BrowseDescription> inputs) {
@@ -166,7 +171,7 @@ TEST_F(ServiceNodeFetcherTest, RefetchKeepsWhatCannotBeRead) {
       .attribute_service_ = address_space_.attribute_service_impl,
       .service_context_ = {}}};
 
-  const auto after = WaitAwaitable(executor_, failing.RefetchNode(*before));
+  const auto after = WaitAwaitable(executor_, failing.RefetchNode(previous));
   ASSERT_TRUE(after.ok());
   EXPECT_EQ(after->parent_id, before->parent_id);
   EXPECT_EQ(after->type_definition_id, before->type_definition_id);
