@@ -134,7 +134,8 @@ namespace scada::opcua_bridge {
   MAP(Bad_WriteNotSupported, Bad_WriteNotSupported)                     \
   MAP(Bad_DeviceFailure, Bad_DeviceFailure)                             \
   MAP(Bad_ConfigurationError, Bad_ConfigurationError)                   \
-  MAP(Bad_OutOfService, Bad_OutOfService)
+  MAP(Bad_OutOfService, Bad_OutOfService)                               \
+  MAP(Bad_ContinuationPointInvalid, Bad_ContinuationPointInvalid)
 
 // Core codes that share a wire code with an entry in the table above.
 //

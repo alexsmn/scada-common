@@ -366,6 +366,8 @@ TEST(ConversionTest, QualityProjectionWireValues) {
   EXPECT_EQ(wire(scada::StatusCode::Bad_DeviceFailure), 0x808B0000u);
   EXPECT_EQ(wire(scada::StatusCode::Bad_OutOfService), 0x808D0000u);
 
+  EXPECT_EQ(wire(scada::StatusCode::Bad_ContinuationPointInvalid), 0x804A0000u);
+
   // A FAILED qualifier projects onto plain Bad, which IS the standard `Bad`.
   EXPECT_EQ(wire(scada::StatusCode::Bad), 0x80000000u);
   EXPECT_EQ(severity(scada::StatusCode::Bad), kBad);
