@@ -240,10 +240,11 @@ in anew, and its children were taken for read although nobody had asked for them
 A view that needs the node to show anything asks again by itself, since nobody
 tells it when to: `MayReadLater` and `WaitToReread`. `NodeTableModel` loads the
 table again, a row of a configuration tree goes on saying that it is loading,
-and a row of the object tree goes on waiting for its value.
+and a row of the object tree goes on waiting for its value. `ReadRoleMemberships`
+tries three times and then says that the Roles are unknown.
 
-`ServiceNodeFetcher::FetchChildren` passes a `Bad_Timeout` or `Bad_Disconnected`
-of the one browse on as a `Bad_Timeout`. It used to take them for a node without
+`ServiceNodeFetcher::FetchChildren` passes an error of the one browse that may
+pass on as a failure, `Bad_Disconnected` as a `Bad_Timeout`. It used to take them for a node without
 children, which nothing would correct. Any other bad status of it still means no
 children.
 

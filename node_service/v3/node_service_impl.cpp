@@ -235,7 +235,9 @@ std::shared_ptr<NodeModelImpl> NodeServiceImpl::FindNodeModel(
 }
 
 void NodeServiceImpl::TouchKeepAlive(std::shared_ptr<NodeModelImpl> model) {
-  if (keep_alive_capacity_ == 0)
+  // A deleted one goes as soon as nothing is read for it, or a node created
+  // again while this client was offline would stay deleted here.
+  if (keep_alive_capacity_ == 0 || model->deleted())
     return;
 
   if (auto i = keep_alive_index_.find(model->node_id());
@@ -323,6 +325,8 @@ void NodeServiceImpl::OnModelChanged(const scada::ModelChangeEvent& event) {
     if (auto node = FindNodeModel(event.node_id))
       node->OnModelChanged(event);
     added_while_fetched_.erase(event.node_id);
+    disconnected_fetch_nodes_.erase(event.node_id);
+    pending_fetch_nodes_.erase(event.node_id);
     RemoveFromKeepAlive(event.node_id);
     return;
   }
@@ -334,7 +338,7 @@ void NodeServiceImpl::OnModelChanged(const scada::ModelChangeEvent& event) {
       // What is being read was asked for before the deletion.
       if (node_fetch_in_flight_.contains(event.node_id) ||
           children_fetch_in_flight_.contains(event.node_id)) {
-        added_while_fetched_.insert(event.node_id);
+        added_while_fetched_.insert_or_assign(event.node_id, node);
       } else {
         node->OnNodeAddedAgain();
       }
@@ -513,9 +517,7 @@ void NodeServiceImpl::OnFetchSettled(const scada::NodeId& node_id) {
   if (added_while_fetched_.contains(node_id) &&
       !node_fetch_in_flight_.contains(node_id) &&
       !children_fetch_in_flight_.contains(node_id)) {
-    added_while_fetched_.erase(node_id);
-    if (const std::shared_ptr<NodeModelImpl> node = FindNodeModel(node_id))
-      node->OnNodeAddedAgain();
+    added_while_fetched_.extract(node_id).mapped()->OnNodeAddedAgain();
   }
   if (refreshes_after_fetch_.erase(node_id) != 0)
     RequestRefresh(node_id);

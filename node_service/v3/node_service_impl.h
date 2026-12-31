@@ -286,8 +286,8 @@ class NodeServiceImpl : private NodeServiceImplContext,
   std::set<scada::NodeId> node_fetch_in_flight_;
   std::set<scada::NodeId> children_fetch_in_flight_;
   // Deleted and created again during such a fetch. They are read once it is
-  // over, and its answer is dropped.
-  std::set<scada::NodeId> added_while_fetched_;
+  // over, and its answer is dropped. Kept, since views were told of them.
+  std::map<scada::NodeId, std::shared_ptr<NodeModelImpl>> added_while_fetched_;
 
   // Refreshes; see RequestRefresh.
   enum class RefreshState { Queued, Running, RunningAndChangedAgain };

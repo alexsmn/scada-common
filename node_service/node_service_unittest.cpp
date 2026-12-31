@@ -708,20 +708,28 @@ TEST_F(V3NodeServiceRereadTest, ADeletedNodeIsNotBroughtBackByALateAnswer) {
   EXPECT_TRUE(fetched.empty());
 }
 
-// The node waits for its server, which keeps it through the deletion.
 TEST_F(V3NodeServiceRereadTest, ANodeCreatedAgainIsRead) {
   fetcher_->node_status = scada::StatusCode::Bad_Disconnected;
   node_service_->GetNode(Id()).StartFetch(NodeFetchStatus::NodeOnly);
   Drain(executor_);
   view_events_->OnModelChanged(
       {.node_id = Id(), .verb = scada::ModelChangeEvent::NodeDeleted});
-  EXPECT_EQ(FetchNode().code(), scada::StatusCode::Bad_WrongNodeId);
-
   view_events_->OnModelChanged(
       {.node_id = Id(), .verb = scada::ModelChangeEvent::NodeAdded});
   fetcher_->node_status = scada::StatusCode::Good;
   EXPECT_TRUE(FetchNodeAndChildren());
   EXPECT_FALSE(node_service_->GetNode(Id()).browse_name().empty());
+}
+
+// It was created again while this client was offline, so no event says so.
+TEST_F(V3NodeServiceRereadTest, ADeletedNodeIsNotKept) {
+  fetcher_->node_status = scada::StatusCode::Bad_Disconnected;
+  node_service_->GetNode(Id()).StartFetch(NodeFetchStatus::NodeOnly);
+  Drain(executor_);
+  view_events_->OnModelChanged(
+      {.node_id = Id(), .verb = scada::ModelChangeEvent::NodeDeleted});
+  fetcher_->node_status = scada::StatusCode::Good;
+  EXPECT_TRUE(FetchNode());
 }
 
 // The answer to the read asked for before the deletion is not the new node's.

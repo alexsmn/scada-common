@@ -3,6 +3,7 @@
 #include "base/boost_log.h"
 #include "base/no_destructor.h"
 #include "model/node_id_util.h"
+#include "node_service/node_awaitable.h"
 #include "scada/attribute_ids.h"
 #include "scada/attribute_service.h"
 #include "scada/co_result.h"
@@ -266,10 +267,10 @@ ServiceNodeFetcher::FetchChildren(const scada::NodeId& node_id) {
   // other bad status of the browse of this node leaves it without children.
   // Bad_Disconnected is here said by a proxy of a server behind it. The service
   // would take it for this client's own connection and wait for that to return.
-  if (children->status_code == scada::StatusCode::Bad_Timeout ||
-      children->status_code == scada::StatusCode::Bad_Disconnected) {
+  if (children->status_code == scada::StatusCode::Bad_Disconnected)
     co_return scada::StatusCode::Bad_Timeout;
-  }
+  if (const scada::Status status{children->status_code}; MayReadLater(status))
+    co_return status;
   co_return std::move(children->references);
 }
 

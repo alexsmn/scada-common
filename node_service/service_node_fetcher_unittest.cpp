@@ -200,6 +200,13 @@ TEST_F(ServiceNodeFetcherTest, ChildrenNotReachedAreNotNone) {
       .attribute_service_ = address_space_.attribute_service_impl,
       .service_context_ = {}}};
 
+  code = scada::StatusCode::Bad_NoContinuationPoints;
+  EXPECT_EQ(WaitAwaitable(executor_,
+                          fetcher.FetchChildren(address_space_.kTestNode2Id))
+                .status()
+                .code(),
+            code);
+
   for (const scada::StatusCode not_reached :
        {scada::StatusCode::Bad_Timeout, scada::StatusCode::Bad_Disconnected}) {
     code = not_reached;

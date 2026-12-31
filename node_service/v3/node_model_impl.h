@@ -106,6 +106,8 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   // Told by the service that a read of the node waits for a reconnect.
   void OnParked();
 
+  bool deleted() const { return deleted_; }
+
   // How many times the node was deleted. What was read before the last of them
   // is not of the node there is.
   int deletion_count() const { return deletion_count_; }
