@@ -310,11 +310,25 @@ void NodeModelImpl::StartReread() {
     return;
   rereading_status_ |= parts;
   OnFetchRequested(parts);
+  // The other part may wait for the same server.
+  service_.RetryParked(node_id_);
+}
+
+void NodeModelImpl::OnParked() {
+  NotifyCallbacks();
 }
 
 bool NodeModelImpl::IsAnswered(NodeFetchStatus requested_status) const {
-  return Includes(fetch_status_, requested_status) &&
-         IsEmpty(rereading_status_ & requested_status);
+  const NodeFetchStatus answered =
+      Without(fetch_status_, rereading_status_) & requested_status;
+  const NodeFetchStatus missing = Without(requested_status, answered);
+  if (IsEmpty(missing))
+    return true;
+  // One part failed, and the other waits for a server that is down.
+  const bool failed =
+      (Includes(answered, NodeFetchStatus::NodeOnly) && !status_) ||
+      (Includes(answered, NodeFetchStatus::ChildrenOnly) && !children_status_);
+  return failed && service_.IsParked(node_id_, missing);
 }
 
 void NodeModelImpl::OnChildrenFetched(
@@ -661,6 +675,8 @@ void NodeModelImpl::StartFetch(const NodeFetchStatus& requested_status,
     const NodeFetchStatus missing_status =
         Without(fetching_status_, fetch_status_);
     OnFetchRequested(missing_status);
+    // The part there is may be a failure, which is an answer.
+    NotifyCallbacks();
   }
 }
 
@@ -686,6 +702,7 @@ void NodeModelImpl::StartFetch(const NodeFetchStatus& requested_status) {
 void NodeModelImpl::OnNodeDeleted() {
   // Gone, which is an answer to whatever is being read again.
   deleted_ = true;
+  ++deletion_count_;
   failed_status_ = NodeFetchStatus::None;
   rereading_status_ = NodeFetchStatus::None;
   status_ = scada::StatusCode::Bad_WrongNodeId;

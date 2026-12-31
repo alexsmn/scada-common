@@ -215,8 +215,9 @@ in anew, and its children were taken for read although nobody had asked for them
   `NodeServiceImplContext::reread_pause_` (five seconds) after the failure. Views
   ask at every change, so without the pause a failure would call for the next
   read at once.
-- `Bad_UserAccessDenied` and `Bad_WrongNodeId` are answers and are not asked for
-  again. A first read that ends in `Bad_Disconnected` waits for
+- Only what may pass is asked for again (`MayReadLater`): a timeout, a lost
+  connection, a busy server. A refusal, a missing node or a value of a wrong type
+  is an answer. A first read that ends in `Bad_Disconnected` waits for
   `RetryDisconnectedFetches`; one made after a failure also counts as another
   failure, because the server may be one behind a proxy, of whose return this
   client is not told.
@@ -228,8 +229,8 @@ in anew, and its children were taken for read although nobody had asked for them
   first read. A change the server reported meanwhile does not shorten the pause,
   since an import reports thousands of them, and is read once the node is
   back (`NodeServiceImpl::RequestRefresh`).
-- A part that waits for its server fails as well once the other part has failed,
-  or a request for both would wait with it. Without a connection nothing is read again,
+- A part that failed answers a request for both while the other part waits for its
+  server. A request for the waiting part alone goes on waiting. Without a connection nothing is read again,
   and the old failure is the answer.
 
 - A node deleted and created again under the same id while somebody holds it is

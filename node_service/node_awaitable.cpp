@@ -78,8 +78,17 @@ auto AwaitPendingNodes(NodeService& node_service,
 }  // namespace
 
 bool MayReadLater(const scada::Status& status) {
-  return status.code() != scada::StatusCode::Bad_UserAccessDenied &&
-         status.code() != scada::StatusCode::Bad_WrongNodeId;
+  switch (status.code()) {
+    case scada::StatusCode::Bad_Timeout:
+    case scada::StatusCode::Bad_Disconnected:
+    case scada::StatusCode::Bad_ObjectIsBusy:
+    case scada::StatusCode::Bad_ServerWasShutDown:
+    case scada::StatusCode::Bad_SessionIsLoggedOff:
+    case scada::StatusCode::Bad_NoContinuationPoints:
+      return true;
+    default:
+      return false;
+  }
 }
 
 Awaitable<void> WaitToReread(AnyExecutor executor,

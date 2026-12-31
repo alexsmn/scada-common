@@ -1,3 +1,4 @@
+#include "base/async_completion.h"
 #include "base/check.h"
 #include "node_service/static/static_node_service.h"
 #include "node_service/v3/node_service_impl.h"
@@ -374,7 +375,15 @@ class FailingNodeFetcher final : public NodeFetcher {
       ++node_reads;
     if (node_id == failing_id && node_status.bad())
       co_return node_status;
-    co_return co_await up_.FetchNode(node_id);
+    scada::StatusOr<scada::NodeState> state = co_await up_.FetchNode(node_id);
+    if (node_id == failing_id && state.ok() && !display_name.empty())
+      state->attributes.display_name = display_name;
+    if (node_id == failing_id && held_read) {
+      const std::shared_ptr<scada::base::AsyncCompletion> held =
+          std::exchange(held_read, nullptr);
+      co_await held->Wait();
+    }
+    co_return state;
   }
 
   scada::CoStatusOr<scada::ReferenceDescriptions> FetchChildren(
@@ -391,6 +400,10 @@ class FailingNodeFetcher final : public NodeFetcher {
   scada::Status children_status{scada::StatusCode::Good};
   int node_reads = 0;
   int children_reads = 0;
+  // What the node is named, if not as in the address space.
+  std::u16string display_name;
+  // Holds the answer to the next read of the node until it completes.
+  std::shared_ptr<scada::base::AsyncCompletion> held_read;
 
  private:
   TestNodeFetcher up_;
@@ -621,8 +634,11 @@ TEST_F(V3NodeServiceRereadTest, AFailedPartAnswersForOneThatWaits) {
     fetcher_->children_status = node_fails ? scada::StatusCode::Bad_Disconnected
                                            : scada::StatusCode::Bad_Timeout;
     EXPECT_FALSE(FetchNodeAndChildren());
-    // Callers go on to use the node as a fetched one.
-    EXPECT_TRUE(node_service_->GetNode(Id()).fetched());
+
+    // Both are read once the server is back, though nothing says that it is.
+    fetcher_->node_status = scada::StatusCode::Good;
+    fetcher_->children_status = scada::StatusCode::Good;
+    EXPECT_TRUE(FetchNodeAndChildren());
   }
 
   // A refusal is not made again, and still is a failure.
@@ -631,6 +647,32 @@ TEST_F(V3NodeServiceRereadTest, AFailedPartAnswersForOneThatWaits) {
   fetcher_->children_status = scada::StatusCode::Bad_Disconnected;
   EXPECT_EQ(FetchNodeAndChildren().code(),
             scada::StatusCode::Bad_UserAccessDenied);
+}
+
+// Another view asked for the children, and that ends no wait for the node.
+TEST_F(V3NodeServiceRereadTest, ANodeAloneWaitsOnForItsServer) {
+  fetcher_->node_status = scada::StatusCode::Bad_Disconnected;
+  fetcher_->children_status = scada::StatusCode::Bad_Timeout;
+  scada::Status status = scada::StatusCode::Uncertain;
+  CoSpawn(executor_, [this, &status]() -> Awaitable<void> {
+    status = co_await FetchNodeStatus(node_service_->GetNode(Id()));
+  });
+  Drain(executor_);
+  EXPECT_FALSE(FetchNodeAndChildren());
+  EXPECT_EQ(status.code(), scada::StatusCode::Uncertain);
+
+  fetcher_->node_status = scada::StatusCode::Good;
+  node_service_->RetryDisconnectedFetches();
+  Drain(executor_);
+  EXPECT_TRUE(status);
+}
+
+// It would be asked for as long as a view shows it.
+TEST_F(V3NodeServiceRereadTest, AnErrorThatStaysIsNotAskedForAgain) {
+  fetcher_->node_status = scada::StatusCode::Bad_WrongTypeId;
+  EXPECT_FALSE(FetchNode());
+  EXPECT_FALSE(FetchNode());
+  EXPECT_EQ(fetcher_->node_reads, 1);
 }
 
 // Without a connection there is nobody to ask.
@@ -693,6 +735,29 @@ TEST_F(V3NodeServiceRereadTest, ANodeCreatedAgainDuringAReadIsReadAfterIt) {
   EXPECT_EQ(fetcher_->node_reads, 2);
   EXPECT_EQ(fetcher_->children_reads, 2);
   EXPECT_TRUE(FetchNodeAndChildren());
+}
+
+// Nor is the answer to a refresh that began before the deletion.
+TEST_F(V3NodeServiceRereadTest, ANodeCreatedAgainIsNotRefreshedWithTheOldOne) {
+  EXPECT_TRUE(FetchNodeAndChildren());
+  Drain(executor_);
+  fetcher_->display_name = u"Old";
+  const auto held = std::make_shared<scada::base::AsyncCompletion>(executor_);
+  fetcher_->held_read = held;
+  view_events_->OnModelChanged(
+      {.node_id = Id(), .verb = scada::ModelChangeEvent::ReferenceAdded});
+  Drain(executor_);
+  ASSERT_EQ(fetcher_->held_read, nullptr);
+
+  view_events_->OnModelChanged(
+      {.node_id = Id(), .verb = scada::ModelChangeEvent::NodeDeleted});
+  fetcher_->display_name = u"New";
+  view_events_->OnModelChanged(
+      {.node_id = Id(), .verb = scada::ModelChangeEvent::NodeAdded});
+  EXPECT_TRUE(FetchNodeAndChildren());
+  held->Complete();
+  Drain(executor_);
+  EXPECT_EQ(ToString16(node_service_->GetNode(Id()).display_name()), u"New");
 }
 
 // An import reports thousands of changes, and does not call for as many reads.

@@ -103,6 +103,13 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   scada::Status GetStatus() const { return status_; }
   scada::Status GetChildrenStatus() const { return children_status_; }
 
+  // Told by the service that a read of the node waits for a reconnect.
+  void OnParked();
+
+  // How many times the node was deleted. What was read before the last of them
+  // is not of the node there is.
+  int deletion_count() const { return deletion_count_; }
+
   // Whether the last read of `part` failed in a way that may pass.
   bool HasFailed(NodeFetchStatus part) const {
     return Includes(failed_status_, part);
@@ -174,8 +181,9 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   // Reads the failed parts again, if it is time to.
   void StartReread();
 
-  // Whether a request for `requested_status` has its answer: it is covered, and
-  // not by a failed part that is being read again.
+  // Whether a request for `requested_status` has its answer: every part of it
+  // is read or has failed, and is not being read again. A failed part answers
+  // for one that waits for its server.
   bool IsAnswered(NodeFetchStatus requested_status) const;
 
   // Completes every queued request that is answered now.
@@ -231,6 +239,7 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
 
   // What is read while it is set was read before the deletion.
   bool deleted_ = false;
+  int deletion_count_ = 0;
 
   // Depth already requested from the service; unioned across callers so a
   // second, deeper request while a fetch is in flight is not lost.

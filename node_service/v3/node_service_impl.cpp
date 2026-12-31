@@ -460,14 +460,27 @@ void NodeServiceImpl::Park(const std::shared_ptr<NodeModelImpl>& model,
   PendingNodeFetch& parked = disconnected_fetch_nodes_[model->node_id()];
   parked.status |= part;
   parked.model = model;
-  // Known to have failed already, this part or the other: whoever waits goes
-  // on, and whoever asks later has it sent again. The server may be one behind
-  // a proxy, of whose return nobody here is told.
-  const bool other_failed = part == NodeFetchStatus::NodeOnly
-                                ? !model->GetChildrenStatus()
-                                : !model->GetStatus();
-  if (model->IsRereading(part) || other_failed) {
+  if (model->IsRereading(part)) {
+    // Known to have failed already: whoever waits goes on, and whoever asks
+    // later has it sent again. The server may be one behind a proxy, of whose
+    // return nobody here is told.
     model->OnFetchError(part, std::move(status));
+  } else {
+    model->OnParked();
+  }
+}
+
+bool NodeServiceImpl::IsParked(const scada::NodeId& node_id,
+                               NodeFetchStatus part) const {
+  const auto i = disconnected_fetch_nodes_.find(node_id);
+  return i != disconnected_fetch_nodes_.end() &&
+         Includes(i->second.status, part);
+}
+
+void NodeServiceImpl::RetryParked(const scada::NodeId& node_id) {
+  if (auto parked = disconnected_fetch_nodes_.extract(node_id)) {
+    SpawnFetch(node_id, parked.mapped().status,
+               std::move(parked.mapped().model));
   }
 }
 
@@ -625,6 +638,7 @@ Awaitable<void> NodeServiceImpl::RefreshNode(
       disconnected_refreshes_.insert(node_id);
   };
 
+  const int deletion_count = model->deletion_count();
   auto node_state = co_await fetcher->RefetchNode(model->node_state());
   // It may also have been deleted meanwhile, here and below.
   if (alive.expired() || !IsRefreshable(*model))
@@ -677,7 +691,8 @@ Awaitable<void> NodeServiceImpl::RefreshNode(
       on_error(fetched_values.status());
   }
 
-  if (!IsRefreshable(*model))
+  // Created again since, it is another node.
+  if (!IsRefreshable(*model) || model->deletion_count() != deletion_count)
     co_return;
 
   // All is applied before anyone is told, so that a handler of any of these
@@ -737,15 +752,6 @@ void NodeServiceImpl::ProcessFetchError(const scada::NodeId& node_id,
   if (!model)
     return;
   model->OnFetchError(part, std::move(status));
-
-  // Whoever asked for both parts is not left waiting for the other one's
-  // server. See Park().
-  const auto parked = disconnected_fetch_nodes_.find(node_id);
-  if (parked == disconnected_fetch_nodes_.end())
-    return;
-  const NodeFetchStatus waiting = Without(parked->second.status, part);
-  if (!IsEmpty(waiting) && !Includes(model->GetFetchStatus(), waiting))
-    model->OnFetchError(waiting, scada::StatusCode::Bad_Disconnected);
 }
 
 void NodeServiceImpl::ProcessFetchedChildren(

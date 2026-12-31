@@ -17,8 +17,8 @@ class NodeService;
 inline constexpr std::chrono::milliseconds kNodeRereadPause =
     std::chrono::seconds{5};
 
-// Whether a read that ended in the bad `status` may do better later. Refused
-// and missing are answers.
+// Whether a read that ended in the bad `status` may do better later. A
+// refusal, a missing node and data that makes no sense are answers.
 bool MayReadLater(const scada::Status& status);
 
 // For a view that asks for a failed node again by itself: nobody tells it that
