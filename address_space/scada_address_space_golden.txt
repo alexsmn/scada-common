@@ -566,6 +566,8 @@ SCADA.431	class=1 browse=0:<Role> typedef=SCADA.354 parent=SCADA.430 parentRef=N
 SCADA.431!Authoring	class=2 browse=0:Authoring typedef=NS0.68 parent=SCADA.431 parentRef=NS0.46 supertype=NS0.0 dataType=NS0.1 value=set refs=[NS0.40->NS0.68;]
 SCADA.431!ConfigurationRole	class=2 browse=0:ConfigurationRole typedef=NS0.68 parent=SCADA.431 parentRef=NS0.46 supertype=NS0.0 dataType=NS0.6 value=set refs=[NS0.40->NS0.68;]
 SCADA.432	class=2 browse=0:ConfigurationRole typedef=NS0.68 parent=SCADA.354 parentRef=NS0.46 supertype=NS0.0 dataType=NS0.6 value=set refs=[NS0.37->NS0.78;NS0.40->NS0.68;]
+SCADA.433	class=2 browse=0:OwnConfigurations typedef=NS0.68 parent=SCADA.362 parentRef=NS0.46 supertype=NS0.0 dataType=NS0.12 rank=1[] value=set refs=[NS0.40->NS0.68;]
+SCADA.434	class=2 browse=0:CurrentConfiguration typedef=NS0.68 parent=SCADA.362 parentRef=NS0.46 supertype=NS0.0 dataType=NS0.12 value=set refs=[NS0.40->NS0.68;]
 SCADA.440	class=8 browse=0:ScadaEventType typedef=NS0.0 parent=NS0.2130 parentRef=NS0.45 supertype=NS0.2130 dataType=NS0.0 value=none refs=[]
 SCADA.441	class=2 browse=0:Value typedef=NS0.68 parent=SCADA.440 parentRef=NS0.46 supertype=NS0.0 dataType=NS0.24 value=set refs=[NS0.37->NS0.78;NS0.40->NS0.68;]
 SCADA.442	class=2 browse=0:Quality typedef=NS0.68 parent=SCADA.440 parentRef=NS0.46 supertype=NS0.0 dataType=NS0.7 value=set refs=[NS0.37->NS0.78;NS0.40->NS0.68;]

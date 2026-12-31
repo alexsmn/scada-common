@@ -252,13 +252,15 @@ inline opcua::AuthenticationResult ToOpcua(
     const scada::AuthenticationResult& v) {
   return {.user_id = ToOpcua(v.user_id),
           .user_rights = v.user_rights,
-          .multi_sessions = v.multi_sessions};
+          .multi_sessions = v.multi_sessions,
+          .session_scope = v.configuration};
 }
 inline scada::AuthenticationResult ToScada(
     const opcua::AuthenticationResult& v) {
   return {.user_id = ToScada(v.user_id),
           .user_rights = v.user_rights,
-          .multi_sessions = v.multi_sessions};
+          .multi_sessions = v.multi_sessions,
+          .configuration = v.session_scope};
 }
 
 }  // namespace scada::opcua_bridge

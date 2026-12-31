@@ -24,7 +24,8 @@ opcua::ServiceContext ToOpcua(const scada::ServiceContext& c) {
       .with_peer(c.peer())
       .with_locale_ids(c.locale_ids())
       .with_on_behalf_of(ToOpcua(c.on_behalf_of()))
-      .with_command_origin(ToOpcua(c.command_origin()));
+      .with_command_origin(ToOpcua(c.command_origin()))
+      .with_session_scope(c.configuration());
 }
 scada::ServiceContext ToScada(const opcua::ServiceContext& c) {
   return scada::ServiceContext{}
@@ -35,7 +36,8 @@ scada::ServiceContext ToScada(const opcua::ServiceContext& c) {
       .with_peer(c.peer())
       .with_locale_ids(c.locale_ids())
       .with_on_behalf_of(ToScada(c.on_behalf_of()))
-      .with_command_origin(ToScada(c.command_origin()));
+      .with_command_origin(ToScada(c.command_origin()))
+      .with_configuration(c.session_scope());
 }
 
 opcua::ReadValueId ToOpcua(const scada::ReadValueId& v) {

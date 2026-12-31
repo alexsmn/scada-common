@@ -24,7 +24,9 @@ ChannelsPropertyCategory,data_items
 ConfigurationType,security
 Configurations,security
 ConfigurationsFolderType,security
+Configurations_CurrentConfiguration,security
 Configurations_DeployConfiguration,security
+Configurations_OwnConfigurations,security
 Configurations_RemoveConfiguration,security
 ConversionPropertyCategory,data_items
 DataGroupType,data_items

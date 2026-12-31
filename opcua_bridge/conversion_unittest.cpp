@@ -808,6 +808,19 @@ TEST(ServiceContextConversionTest, LocaleIdsReachTheScadaContext) {
   EXPECT_EQ((std::vector<std::string>{"ru"}), ToScada(source).locale_ids());
 }
 
+TEST(ServiceContextConversionTest, TheConfigurationIsTheSessionsScope) {
+  const scada::ServiceContext source =
+      scada::ServiceContext{}.with_configuration("a");
+  EXPECT_EQ(ToOpcua(source).session_scope(), "a");
+  EXPECT_EQ(ToScada(ToOpcua(source)).configuration(), "a");
+  EXPECT_EQ(
+      ToOpcua(scada::AuthenticationResult{.configuration = "a"}).session_scope,
+      "a");
+  EXPECT_EQ(
+      ToScada(opcua::AuthenticationResult{.session_scope = "a"}).configuration,
+      "a");
+}
+
 TEST(ServiceContextConversionTest, LocaleIdsRoundTripBothWays) {
   const std::vector<std::string> locales{"en", "ru", "de"};
   EXPECT_EQ(locales,
