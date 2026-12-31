@@ -34,6 +34,13 @@ inline bool WantsReference(const TypeSystem& type_system,
   }
 }
 
+// Whether the browse may want a reference of `supertype_reference_type_id` or
+// of any type under it. A node manager asks it before it produces a whole class
+// of references; WantsReference then decides about each one.
+//
+// The requested type may stand on either side: below the class (HasComponent
+// for HierarchicalReferences) or, when subtypes are included, above it
+// (References).
 inline bool WantsReferenceOfSupertype(
     const TypeSystem& type_system,
     const scada::BrowseDescription& description,
@@ -49,7 +56,10 @@ inline bool WantsReferenceOfSupertype(
     return true;
 
   return type_system.IsSubtypeOf(description.reference_type_id,
-                                 supertype_reference_type_id);
+                                 supertype_reference_type_id) ||
+         (description.include_subtypes &&
+          type_system.IsSubtypeOf(supertype_reference_type_id,
+                                  description.reference_type_id));
 }
 
 inline bool WantsTypeDefinition(const TypeSystem& type_system,
@@ -67,30 +77,4 @@ inline bool WantsParent(const TypeSystem& type_system,
                         const scada::BrowseDescription& description) {
   return WantsReference(type_system, description,
                         scada::id::HierarchicalReferences, false);
-}
-
-inline bool MightWantReferenceSubtype(
-    const TypeSystem& type_system,
-    const scada::BrowseDescription& description,
-    const scada::NodeId& reference_type_id,
-    bool forward) {
-  if (description.direction != scada::BrowseDirection::Both) {
-    const bool wants_forward =
-        description.direction == scada::BrowseDirection::Forward;
-    if (forward != wants_forward)
-      return false;
-  }
-
-  // OPC UA Part 4 §5.9.2.2 Parameters: "If not specified then all References
-  // are returned and includeSubtypes is ignored."
-  // https://reference.opcfoundation.org/Core/Part4/v105/docs/5.9.2.2
-  if (description.reference_type_id.is_null())
-    return true;
-
-  if (description.include_subtypes) {
-    return type_system.IsSubtypeOf(description.reference_type_id,
-                                   reference_type_id);
-  } else {
-    return reference_type_id == description.reference_type_id;
-  }
 }

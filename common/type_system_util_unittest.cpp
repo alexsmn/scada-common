@@ -110,10 +110,10 @@ TEST(TypeSystemUtilTest, ANamedReferenceTypeStillFilters) {
                               scada::id::HasTypeDefinition, /*forward=*/true));
 }
 
-// WantsReferenceOfSupertype and MightWantReferenceSubtype ask the reverse
+// WantsReferenceOfSupertype asks the reverse
 // question — "could anything under this supertype be wanted" — which a node
 // manager uses to decide whether to produce a whole class of references at
-// all. An unfiltered browse wants every class, so both must say yes.
+// all. An unfiltered browse wants every class.
 TEST(TypeSystemUtilTest, AnUnspecifiedReferenceTypeWantsEverySupertype) {
   const MapTypeSystem type_system = MakeTypeSystem();
   const auto description = UnfilteredBrowse();
@@ -126,16 +126,45 @@ TEST(TypeSystemUtilTest, AnUnspecifiedReferenceTypeWantsEverySupertype) {
                                         /*forward=*/true));
 }
 
-TEST(TypeSystemUtilTest, AnUnspecifiedReferenceTypeMightWantEverySubtype) {
+// References with subtypes is every reference too, though named: the classes
+// are below the requested type, not above it.
+TEST(TypeSystemUtilTest, ASupertypeOfAClassWantsTheClassWithSubtypesOnly) {
   const MapTypeSystem type_system = MakeTypeSystem();
-  const auto description = UnfilteredBrowse();
+  scada::BrowseDescription description{
+      .direction = scada::BrowseDirection::Forward,
+      .reference_type_id = scada::id::References,
+      .include_subtypes = true};
 
-  EXPECT_TRUE(MightWantReferenceSubtype(type_system, description,
+  EXPECT_TRUE(WantsReferenceOfSupertype(type_system, description,
                                         scada::id::HierarchicalReferences,
                                         /*forward=*/true));
-  EXPECT_TRUE(MightWantReferenceSubtype(type_system, description,
-                                        scada::id::HasTypeDefinition,
+  EXPECT_TRUE(WantsReferenceOfSupertype(type_system, description,
+                                        scada::id::NonHierarchicalReferences,
                                         /*forward=*/true));
+
+  description.include_subtypes = false;
+  EXPECT_FALSE(WantsReferenceOfSupertype(type_system, description,
+                                         scada::id::HierarchicalReferences,
+                                         /*forward=*/true));
+}
+
+// A type inside the class is wanted with and without its own subtypes, and only
+// from its own class.
+TEST(TypeSystemUtilTest, ATypeOfAClassWantsThatClassAlone) {
+  const MapTypeSystem type_system = MakeTypeSystem();
+  scada::BrowseDescription description{
+      .direction = scada::BrowseDirection::Forward,
+      .reference_type_id = scada::id::HasComponent};
+
+  for (const bool include_subtypes : {true, false}) {
+    description.include_subtypes = include_subtypes;
+    EXPECT_TRUE(WantsReferenceOfSupertype(type_system, description,
+                                          scada::id::HierarchicalReferences,
+                                          /*forward=*/true));
+    EXPECT_FALSE(WantsReferenceOfSupertype(type_system, description,
+                                           scada::id::NonHierarchicalReferences,
+                                           /*forward=*/true));
+  }
 }
 
 // The convenience wrappers route through WantsReference, so they inherit the
