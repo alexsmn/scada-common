@@ -236,7 +236,7 @@ in anew, and its children were taken for read although nobody had asked for them
 
 - A node deleted and created again under the same id while somebody holds it is
   read like a failed one. The answer to a read asked for before the deletion is
-  dropped.
+  dropped. One that was asked for before it was created is read as well.
 
 A view that needs the node to show anything asks again by itself, since nobody
 tells it when to: `MayReadLater` and `WaitToReread`. `NodeTableModel` loads the

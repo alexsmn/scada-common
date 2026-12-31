@@ -739,6 +739,25 @@ TEST_F(V3NodeServiceRereadTest, ANodeCreatedAgainIsRead) {
   EXPECT_FALSE(node_service_->GetNode(Id()).browse_name().empty());
 }
 
+// Somebody asked for the node while it was not there.
+TEST_F(V3NodeServiceRereadTest, ANodeMissingWhenReadIsReadOnceCreated) {
+  fetcher_->node_status = scada::StatusCode::Bad_WrongNodeId;
+  EXPECT_FALSE(FetchNode());
+  fetcher_->node_status = scada::StatusCode::Good;
+  view_events_->OnModelChanged(
+      {.node_id = Id(), .verb = scada::ModelChangeEvent::NodeAdded});
+  EXPECT_TRUE(FetchNode());
+
+  // The answer comes after the event.
+  MakeService(std::chrono::milliseconds{0});
+  fetcher_->node_status = scada::StatusCode::Bad_WrongNodeId;
+  node_service_->GetNode(Id()).StartFetch(NodeFetchStatus::NodeOnly);
+  view_events_->OnModelChanged(
+      {.node_id = Id(), .verb = scada::ModelChangeEvent::NodeAdded});
+  Drain(executor_);
+  EXPECT_EQ(fetcher_->node_reads, 4);
+}
+
 // It was created again while this client was offline, so no event says so.
 TEST_F(V3NodeServiceRereadTest, ADeletedNodeIsNotKept) {
   fetcher_->node_status = scada::StatusCode::Bad_Disconnected;

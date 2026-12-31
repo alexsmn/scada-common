@@ -141,7 +141,8 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   void OnNodeDeleted();
 
   // The server has a node of this id again. It is read like one whose read
-  // failed. Does nothing unless the node was deleted.
+  // failed. Does nothing unless the node was deleted, or read while it was not
+  // there.
   void OnNodeAddedAgain();
 
   // --- Per-node reads (invoked by the service on behalf of a NodeRef). ------

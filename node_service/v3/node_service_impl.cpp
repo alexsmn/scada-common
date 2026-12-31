@@ -332,7 +332,7 @@ void NodeServiceImpl::OnModelChanged(const scada::ModelChangeEvent& event) {
   }
 
   if (event.verb & scada::ModelChangeEvent::NodeAdded) {
-    // Resident only if somebody still holds it from before a deletion.
+    // Resident only if somebody asked for it before.
     if (const std::shared_ptr<NodeModelImpl> node =
             FindNodeModel(event.node_id)) {
       // What is being read was asked for before the deletion.

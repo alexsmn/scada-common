@@ -713,10 +713,10 @@ void NodeModelImpl::OnNodeDeleted() {
 }
 
 void NodeModelImpl::OnNodeAddedAgain() {
-  if (!deleted_)
+  if (!deleted_ && status_.code() != scada::StatusCode::Bad_WrongNodeId)
     return;
   deleted_ = false;
-  failed_status_ = NodeFetchStatus::NodeAndChildren;
+  failed_status_ = fetch_status_;
   reread_time_ = {};
   StartReread();
 }
