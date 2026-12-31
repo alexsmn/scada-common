@@ -238,6 +238,7 @@ TEST(ModelFrozenIds, NodeIdValues) {
   // history::
   EXPECT_EQ(history::numeric_id::HistoricalDatabases, 12u);
   EXPECT_EQ(history::id::HistoricalDatabaseType_ItemCount.numeric_id(), 244u);
+  EXPECT_EQ(history::id::HistoricalDatabaseType_MaxSize.numeric_id(), 15270u);
   // The historian's external-node historization entries (ADR 0002 §2c): our
   // subtype of the standard HistoricalDataConfigurationType (NS0 i=2318, OPC
   // UA Part 11 §5.2.2), subject-linked via HasHistoricalConfiguration (NS0

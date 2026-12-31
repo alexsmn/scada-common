@@ -864,6 +864,8 @@ inline void AddScadaHistoryTestTypes(AddressSpaceImpl& address_space) {
   };
   // Display names mirror history.xml.
   add_property(hi::HistoricalDatabaseType_Depth, "Depth", u"Глубина, дн");
+  add_property(hi::HistoricalDatabaseType_MaxSize, "MaxSize",
+               u"Максимальный размер, МБ");
   add_component(hi::HistoricalDatabaseType_ItemCount, "ItemCount",
                 u"Количество измерений");
   add_component(hi::HistoricalDatabaseType_WriteValueCount, "WriteValueCount",

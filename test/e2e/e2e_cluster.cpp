@@ -99,6 +99,7 @@ constexpr std::string_view kReportNamespaceUri =
 constexpr std::string_view kSystemHistoricalDbNodeIds[] = {
     "ns=7;i=233",
     "ns=7;s=233!Depth",
+    "ns=7;s=233!MaxSize",
     "ns=7;s=233!ItemCount",
     "ns=7;s=233!WriteValueCount",
     "ns=7;s=233!WriteValueDuration",

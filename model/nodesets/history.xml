@@ -72,6 +72,18 @@
     </References>
     <Value><uax:Int32>1</uax:Int32></Value>
   </UAVariable>
+  <!-- In units of 1,048,576 bytes. Zero, as every archive made before the
+       property has, means no limit. -->
+  <UAVariable NodeId="ns=1;i=15270" BrowseName="MaxSize" SymbolicName="HistoricalDatabaseType_MaxSize" ParentNodeId="ns=1;i=20" DataType="Int32">
+    <DisplayName Locale="ru">Максимальный размер, МБ</DisplayName>
+    <DisplayName Locale="en">Maximum size, MB</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=20</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Int32>0</uax:Int32></Value>
+  </UAVariable>
   <UAObjectType NodeId="ns=1;i=20" BrowseName="HistoricalDatabaseType" SymbolicName="HistoricalDatabaseType">
     <DisplayName Locale="ru">База данных</DisplayName>
     <DisplayName Locale="en">Database</DisplayName>
