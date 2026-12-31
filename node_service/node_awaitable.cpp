@@ -83,6 +83,7 @@ bool MayReadLater(const scada::Status& status) {
     case scada::StatusCode::Bad_Disconnected:
     case scada::StatusCode::Bad_ObjectIsBusy:
     case scada::StatusCode::Bad_ServerWasShutDown:
+    case scada::StatusCode::Bad_SessionForcedLogoff:
     case scada::StatusCode::Bad_SessionIsLoggedOff:
     case scada::StatusCode::Bad_NoContinuationPoints:
       return true;
