@@ -26,6 +26,12 @@ bool IsRefreshable(const NodeModelImpl& model) {
          model.GetStatus().good();
 }
 
+// The same of its children.
+bool AreChildrenRefreshable(const NodeModelImpl& model) {
+  return Includes(model.GetFetchStatus(), NodeFetchStatus::ChildrenOnly) &&
+         model.GetChildrenStatus().good();
+}
+
 std::unique_ptr<IViewEventsSubscription> MakeViewEventsSubscription(
     AnyExecutor executor,
     scada::MonitoredItemService& monitored_item_service,
@@ -70,6 +76,12 @@ NodeRef NodeServiceImpl::GetNode(const scada::NodeId& node_id) {
 scada::Status NodeServiceImpl::GetStatus(const scada::NodeId& node_id) {
   auto node = GetNodeModelForRead(node_id);
   return node ? node->GetStatus()
+              : scada::Status{scada::StatusCode::Bad_WrongNodeId};
+}
+
+scada::Status NodeServiceImpl::GetChildrenStatus(const scada::NodeId& node_id) {
+  auto node = GetNodeModelForRead(node_id);
+  return node ? node->GetChildrenStatus()
               : scada::Status{scada::StatusCode::Bad_WrongNodeId};
 }
 
@@ -384,7 +396,13 @@ void NodeServiceImpl::SpawnFetch(const scada::NodeId& node_id,
                 // missing: kept for RetryDisconnectedFetches.
                 auto& parked = disconnected_fetch_nodes_[node_id];
                 parked.status |= NodeFetchStatus::NodeOnly;
-                parked.model = std::move(pin);
+                parked.model = pin;
+                // Known to have failed already: whoever waits goes on, and
+                // whoever asks later has it sent again. The server may be one
+                // behind a proxy, of whose return nobody here is told.
+                if (pin->IsRereading(NodeFetchStatus::NodeOnly))
+                  pin->OnFetchError(NodeFetchStatus::NodeOnly,
+                                    node_state.status());
               } else {
                 ProcessFetchError(node_id, NodeFetchStatus::NodeOnly,
                                   node_state.status());
@@ -422,7 +440,13 @@ void NodeServiceImpl::SpawnFetch(const scada::NodeId& node_id,
                 ChildrenFetchSettled(node_id);
                 auto& parked = disconnected_fetch_nodes_[node_id];
                 parked.status |= NodeFetchStatus::ChildrenOnly;
-                parked.model = std::move(pin);
+                parked.model = pin;
+                // Known to have failed already: whoever waits goes on, and
+                // whoever asks later has it sent again. The server may be one
+                // behind a proxy, of whose return nobody here is told.
+                if (pin->IsRereading(NodeFetchStatus::ChildrenOnly))
+                  pin->OnFetchError(NodeFetchStatus::ChildrenOnly,
+                                    references.status());
               } else {
                 // First, so that whoever is told of the failure can ask again.
                 ChildrenFetchSettled(node_id);
@@ -459,8 +483,15 @@ void NodeServiceImpl::RequestRefresh(const scada::NodeId& node_id) {
   }
 
   const std::shared_ptr<NodeModelImpl> model = FindNodeModel(node_id);
-  if (!model || !IsRefreshable(*model))
+  if (!model)
     return;
+  if (!IsRefreshable(*model)) {
+    // Its children may be in, and are as they were before the change. They are
+    // brought up to date once the node itself is read again.
+    if (model->HasFailed(NodeFetchStatus::NodeOnly))
+      refreshes_after_fetch_.insert(node_id);
+    return;
+  }
 
   const auto [i, inserted] =
       refreshes_.try_emplace(node_id, RefreshState::Queued);
@@ -573,7 +604,7 @@ Awaitable<void> NodeServiceImpl::RefreshNode(
   }
 
   std::optional<scada::ReferenceDescriptions> children;
-  if (Includes(model->GetFetchStatus(), NodeFetchStatus::ChildrenOnly)) {
+  if (AreChildrenRefreshable(*model)) {
     auto references = co_await fetcher->RefetchChildren(node_id);
     if (alive.expired())
       co_return;

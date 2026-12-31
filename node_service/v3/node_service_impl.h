@@ -89,6 +89,8 @@ class NodeServiceImpl : private NodeServiceImplContext,
   virtual NodeRef GetNode(const scada::NodeId& node_id) override;
 
   virtual scada::Status GetStatus(const scada::NodeId& node_id) override;
+  virtual scada::Status GetChildrenStatus(
+      const scada::NodeId& node_id) override;
   virtual NodeFetchStatus GetFetchStatus(const scada::NodeId& node_id) override;
   virtual Awaitable<void> Fetch(
       const scada::NodeId& node_id,

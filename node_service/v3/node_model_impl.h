@@ -98,7 +98,20 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
 
   // --- Fetch state ---------------------------------------------------------
 
+  // Of the node itself. That its children could not be read is told by
+  // GetChildrenStatus() alone: what is known of the node is good.
   scada::Status GetStatus() const { return status_; }
+  scada::Status GetChildrenStatus() const { return children_status_; }
+
+  // Whether the last read of `part` failed in a way that may pass.
+  bool HasFailed(NodeFetchStatus part) const {
+    return Includes(failed_status_, part);
+  }
+  // Whether `part` is being read again after that.
+  bool IsRereading(NodeFetchStatus part) const {
+    return Includes(rereading_status_, part);
+  }
+
   NodeFetchStatus GetFetchStatus() const { return fetch_status_; }
 
   // Requests that the node be loaded at least to |requested_status|. Fetch()
@@ -144,16 +157,18 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   // Asks the service to spawn the fetch coroutines for this node.
   void OnFetchRequested(const NodeFetchStatus& requested_status);
 
-  // Records a new fetch outcome and drains any request it now satisfies.
-  void SetFetchStatus(const scada::Status& status,
-                      const NodeFetchStatus& fetch_status);
+  // Records that `fetch_status` has its outcome and drains any request that
+  // satisfies.
+  void AddFetchStatus(NodeFetchStatus fetch_status);
 
   // Records that `part` is read, which ends a failure of it.
   void SetLoaded(NodeFetchStatus part);
 
-  // Reads the failed parts again, and those of `requested_status` that the
-  // failure passed for fetched, if it is time to.
-  void StartReread(NodeFetchStatus requested_status);
+  // The outcome of the last read of `part`.
+  scada::Status& StatusOf(NodeFetchStatus part) SCADA_LIFETIME_BOUND;
+
+  // Reads the failed parts again, if it is time to.
+  void StartReread();
 
   // Whether a request for `requested_status` has its answer: it is covered, and
   // not by a failed part that is being read again.
@@ -204,16 +219,16 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   const std::shared_ptr<NodeModelRegistry> registry_;
   const scada::NodeId node_id_;
 
-  // Outcome of the last fetch, and how much of the node it loaded.
+  // Outcome of the last read of the node itself and of its children, and which
+  // of them have one. The two are read apart, and may fail apart.
   scada::Status status_{scada::StatusCode::Good};
+  scada::Status children_status_{scada::StatusCode::Good};
   NodeFetchStatus fetch_status_{};
 
   // Depth already requested from the service; unioned across callers so a
   // second, deeper request while a fetch is in flight is not lost.
   NodeFetchStatus fetching_status_{};
 
-  // The parts really read. |fetch_status_| has more once a read failed.
-  NodeFetchStatus loaded_status_{};
   // The parts whose last read failed in a way that may pass.
   NodeFetchStatus failed_status_{};
   // The parts being read again after a failure.

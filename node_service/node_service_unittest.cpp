@@ -412,7 +412,8 @@ class V3NodeServiceRereadTest : public Test {
         .monitored_item_service_ = monitored_item_service_,
         .node_fetcher_ = fetcher_,
         .view_events_provider_ =
-            [](scada::ViewEvents&) {
+            [this](scada::ViewEvents& events) {
+              view_events_ = &events;
               return std::make_unique<IViewEventsSubscription>();
             },
         .reread_pause_ = pause});
@@ -438,6 +439,7 @@ class V3NodeServiceRereadTest : public Test {
   NiceMock<scada::MockMonitoredItemService> monitored_item_service_;
   const std::shared_ptr<v3::FailingNodeFetcher> fetcher_ =
       std::make_shared<v3::FailingNodeFetcher>(*address_space_);
+  scada::ViewEvents* view_events_ = nullptr;
   std::optional<v3::NodeServiceImpl> node_service_;
 };
 
@@ -462,10 +464,20 @@ TEST_F(V3NodeServiceRereadTest, ChildrenThatTimedOutAreReadAgain) {
                    .empty());
 }
 
-// A failed node was taken for one read whole, children and all.
-TEST_F(V3NodeServiceRereadTest, ANodeReadAgainDoesNotClaimItsChildren) {
+// What is known of the node is good, whatever became of its children.
+TEST_F(V3NodeServiceRereadTest, ANodeIsGoodWithoutItsChildren) {
+  fetcher_->children_status = scada::StatusCode::Bad_Timeout;
+  EXPECT_FALSE(FetchNodeAndChildren());
+  EXPECT_TRUE(FetchNode());
+  EXPECT_FALSE(node_service_->GetNode(Id()).browse_name().empty());
+}
+
+// A failed node was taken for one read whole, children and all: a folder
+// expanded meanwhile stayed empty.
+TEST_F(V3NodeServiceRereadTest, AFailedNodeDoesNotClaimItsChildren) {
   fetcher_->node_status = scada::StatusCode::Bad_Timeout;
   EXPECT_FALSE(FetchNode());
+  EXPECT_FALSE(node_service_->GetNode(Id()).children_fetched());
 
   fetcher_->node_status = scada::StatusCode::Good;
   EXPECT_TRUE(FetchNode());
@@ -565,6 +577,37 @@ TEST_F(V3NodeServiceRereadTest, ANodeReadAgainWaitsForItsServer) {
   node_service_->RetryDisconnectedFetches();
   Drain(executor_);
   EXPECT_TRUE(node.status());
+}
+
+// A server behind a proxy goes and returns with this connection standing.
+TEST_F(V3NodeServiceRereadTest, ANodeReadAgainDoesNotWaitForAProxiedServer) {
+  for (const NodeFetchStatus part :
+       {NodeFetchStatus::NodeOnly, NodeFetchStatus::ChildrenOnly}) {
+    MakeService(std::chrono::milliseconds{0});
+    scada::Status& status = part == NodeFetchStatus::NodeOnly
+                                ? fetcher_->node_status
+                                : fetcher_->children_status;
+    status = scada::StatusCode::Bad_Timeout;
+    EXPECT_FALSE(FetchNodeAndChildren());
+    status = scada::StatusCode::Bad_Disconnected;
+    EXPECT_FALSE(FetchNodeAndChildren());
+    status = scada::StatusCode::Good;
+    EXPECT_TRUE(FetchNodeAndChildren());
+  }
+}
+
+// The children were read before the change, and the node after it.
+TEST_F(V3NodeServiceRereadTest, AChangeOfAFailedNodeReachesItsChildren) {
+  fetcher_->node_status = scada::StatusCode::Bad_Timeout;
+  EXPECT_FALSE(FetchNodeAndChildren());
+  view_events_->OnModelChanged(
+      {.node_id = Id(), .verb = scada::ModelChangeEvent::ReferenceAdded});
+  const int children_reads = fetcher_->children_reads;
+
+  fetcher_->node_status = scada::StatusCode::Good;
+  EXPECT_TRUE(FetchNodeAndChildren());
+  Drain(executor_);
+  EXPECT_GT(fetcher_->children_reads, children_reads);
 }
 
 // Both parts can fail on their own, and the node is good with neither missing.

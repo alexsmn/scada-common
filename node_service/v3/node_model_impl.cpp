@@ -276,59 +276,32 @@ void NodeModelImpl::OnFetchError(NodeFetchStatus part, scada::Status&& status) {
   } else {
     failed_status_ = Without(failed_status_, part);
   }
-  SetFetchStatus(std::move(status), NodeFetchStatus::Max);
-  // The observers were told of the first failure. Another is no news to them,
-  // but whoever waited for this read goes on.
+  StatusOf(part) = std::move(status);
+  AddFetchStatus(part);
+  // The observers were told of the first failure, and another is no news to
+  // them. Whoever waited for this read goes on.
   NotifyFetched();
   NotifyCallbacks();
 }
 
 void NodeModelImpl::SetLoaded(NodeFetchStatus part) {
-  const NodeFetchStatus was_loaded = loaded_status_;
-  const bool had_failed = !IsEmpty(failed_status_);
-  loaded_status_ |= part;
+  // A failure that is over is reported as a first read.
+  if (!IsEmpty(failed_status_ & part) && !pending_fetched_from_)
+    pending_fetched_from_ = Without(fetch_status_, part);
   failed_status_ = Without(failed_status_, part);
   rereading_status_ = Without(rereading_status_, part);
-
-  // The other part is still not read.
-  if (!IsEmpty(failed_status_)) {
-    NotifyCallbacks();
-    return;
-  }
-
-  if (!had_failed) {
-    // A node that is known to be missing or refused stays so for its children.
-    SetFetchStatus(part == NodeFetchStatus::NodeOnly
-                       ? scada::Status{scada::StatusCode::Good}
-                       : status_,
-                   fetch_status_ | part);
-    return;
-  }
-
-  // The children are in, but the node itself was refused. It keeps that, and
-  // stays fetched.
-  if (!Includes(loaded_status_, NodeFetchStatus::NodeOnly)) {
-    NotifyCallbacks();
-    return;
-  }
-
-  // The failure is over, and no longer passes for what was never read. The
-  // observers hear of it as of a first read.
-  if (!pending_fetched_from_)
-    pending_fetched_from_ = was_loaded;
-  fetching_status_ = loaded_status_ | rereading_status_;
-  SetFetchStatus(scada::StatusCode::Good, loaded_status_);
+  StatusOf(part) = scada::StatusCode::Good;
+  AddFetchStatus(part);
   NotifyCallbacks();
 }
 
-void NodeModelImpl::StartReread(NodeFetchStatus requested_status) {
-  if (IsEmpty(failed_status_) ||
-      std::chrono::steady_clock::now() < reread_time_) {
-    return;
-  }
-  const NodeFetchStatus parts = Without(failed_status_ | requested_status,
-                                        loaded_status_ | rereading_status_);
-  if (IsEmpty(parts))
+scada::Status& NodeModelImpl::StatusOf(NodeFetchStatus part) {
+  return part == NodeFetchStatus::ChildrenOnly ? children_status_ : status_;
+}
+
+void NodeModelImpl::StartReread() {
+  const NodeFetchStatus parts = Without(failed_status_, rereading_status_);
+  if (IsEmpty(parts) || std::chrono::steady_clock::now() < reread_time_)
     return;
   rereading_status_ |= parts;
   OnFetchRequested(parts);
@@ -408,7 +381,7 @@ void NodeModelImpl::OnChildrenFetched(
           co_return;
         }
 
-        // Pin this model for the synchronous tail below. SetFetchStatus
+        // Pin this model for the synchronous tail below. SetLoaded
         // fires NotifyCallbacks, which resumes other fetch coroutines that
         // can drop the last NodeRef to this model; without a self-pin the
         // ensuing notifications would touch a freed |this| (a
@@ -655,7 +628,7 @@ void NodeModelImpl::OnFetchRequested(const NodeFetchStatus& requested_status) {
 
 void NodeModelImpl::StartFetch(const NodeFetchStatus& requested_status,
                                FetchCallback callback) {
-  StartReread(requested_status);
+  StartReread();
 
   if (Includes(fetch_status_, requested_status)) {
     if (!callback)
@@ -703,23 +676,21 @@ void NodeModelImpl::OnNodeDeleted() {
   // Gone, which is an answer to whatever is being read again.
   failed_status_ = NodeFetchStatus::None;
   rereading_status_ = NodeFetchStatus::None;
-  SetFetchStatus(scada::StatusCode::Bad_WrongNodeId, NodeFetchStatus::Max);
+  status_ = scada::StatusCode::Bad_WrongNodeId;
+  AddFetchStatus(NodeFetchStatus::Max);
   NotifyFetched();
   NotifyCallbacks();
 }
 
-void NodeModelImpl::SetFetchStatus(const scada::Status& status,
-                                   const NodeFetchStatus& fetch_status) {
-  status_ = status;
-
-  if (fetch_status_ == fetch_status)
+void NodeModelImpl::AddFetchStatus(NodeFetchStatus fetch_status) {
+  if (Includes(fetch_status_, fetch_status))
     return;
 
   // Several steps before one NotifyFetched report one event, from the status
   // the first of them left.
   if (!pending_fetched_from_)
     pending_fetched_from_ = fetch_status_;
-  fetch_status_ = fetch_status;
+  fetch_status_ |= fetch_status;
   fetching_status_ |= fetch_status;
 
   NotifyCallbacks();

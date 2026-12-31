@@ -16,6 +16,11 @@ scada::Status NodeRef::status() const {
                   : scada::Status{scada::StatusCode::Bad_WrongNodeId};
 }
 
+scada::Status NodeRef::children_status() const {
+  return service_ ? service_->GetChildrenStatus(id_)
+                  : scada::Status{scada::StatusCode::Bad_WrongNodeId};
+}
+
 bool NodeRef::fetched() const {
   return !service_ ||
          Includes(service_->GetFetchStatus(id_), NodeFetchStatus::NodeOnly);

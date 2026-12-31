@@ -93,11 +93,13 @@ Awaitable<void> FetchChildren(const NodeRef& node) {
 }
 
 scada::CoStatus FetchChildrenStatus(const NodeRef& node) {
-  if (!node.children_fetched() || !node.status()) {
-    // A failed remote fetch is reported via node.status(); it must not panic.
+  if (!node.children_fetched() || !node.status() || !node.children_status()) {
+    // A failed remote fetch is reported by a status; it must not panic.
     co_await node.Fetch(NodeFetchStatus::NodeAndChildren);
   }
-  co_return node.status();
+  if (scada::Status status = node.status(); !status)
+    co_return status;
+  co_return node.children_status();
 }
 
 scada::CoStatus FetchTypeChainStatus(NodeRef type_definition) {

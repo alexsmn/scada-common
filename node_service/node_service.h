@@ -39,7 +39,13 @@ class NodeService {
   // --- Per-node operations (invoked by NodeRef with its stored node id). ---
   // These may create/touch the internal cache entry, so they are non-const.
 
+  // The outcome of the last read of the node itself.
   virtual scada::Status GetStatus(const scada::NodeId& node_id) = 0;
+  // The same for its children. The default is for a service that reads both at
+  // once.
+  virtual scada::Status GetChildrenStatus(const scada::NodeId& node_id) {
+    return GetStatus(node_id);
+  }
   virtual NodeFetchStatus GetFetchStatus(const scada::NodeId& node_id) = 0;
 
   virtual Awaitable<void> Fetch(const scada::NodeId& node_id,

@@ -55,7 +55,9 @@ class NodeRef {
     return id_ < other.id_;
   }
 
+  // The outcome of the last read of the node itself, and of its children.
   scada::Status status() const;
+  scada::Status children_status() const;
 
   bool fetched() const;
   bool children_fetched() const;
