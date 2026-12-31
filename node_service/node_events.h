@@ -14,7 +14,7 @@ struct ModelChangeEvent;
 // Fired when a node fetch completed (successfully or with an error).
 struct NodeFetchedEvent {
   scada::NodeId node_id;
-  NodeFetchStatus old_fetch_status;
+  NodeFetchStatus old_fetch_status{};
 };
 
 // Fired after the model swapped in a new snapshot: on first fetch, on any
@@ -27,7 +27,7 @@ struct NodeStateChangedEvent {
   scada::NodeStatePtr state;
   // Fetch level the snapshot satisfies (e.g. whether child references are
   // included yet).
-  NodeFetchStatus fetch_status;
+  NodeFetchStatus fetch_status{};
 };
 
 using ModelChangedCallback =

@@ -438,7 +438,7 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
   // path the Windows on-prem deployment wires edges with, while iec104 /
   // iec61850 keep covering the static path.
   struct EdgeSpec {
-    ClusterTier tier;
+    ClusterTier tier{};
     std::filesystem::path exe;
     std::string_view driver;
     bool dynamic_registration = false;
@@ -681,7 +681,7 @@ ServerTier& ServerCluster::Impl::Reserve(ClusterTier tier,
 #if defined(_WIN32)
   if (options.include_windows_module_tiers) {
     struct ModuleTierSpec {
-      ClusterTier tier;
+      ClusterTier tier{};
       std::filesystem::path exe;
       // The module block this tier exists to serve (its whole config value —
       // the OPC tier is driven by an "opc.client" block, the Vidicon tier by a

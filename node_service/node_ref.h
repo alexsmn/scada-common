@@ -131,7 +131,7 @@ class NodeRef {
 struct NodeRef::Reference {
   NodeRef reference_type;
   NodeRef target;
-  bool forward;
+  bool forward = false;
 };
 
 namespace std {

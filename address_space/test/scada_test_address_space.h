@@ -294,7 +294,7 @@ inline void AddScadaDataItemsTestTypes(AddressSpaceImpl& address_space) {
   struct PropertyDef {
     scada::NodeId id;
     scada::NodeId parent;
-    const char* browse_name;
+    const char* browse_name = nullptr;
     std::u16string_view display_name;
     scada::NodeId data_type;
   };
@@ -570,7 +570,7 @@ inline void AddScadaDevicesTestTypes(AddressSpaceImpl& address_space) {
   // device-metrics tests expect. Display names mirror devices.xml.
   struct ComponentDef {
     scada::NodeId id;
-    const char* browse_name;
+    const char* browse_name = nullptr;
     std::u16string_view display_name;
   };
   const ComponentDef kDeviceMetricComponents[] = {
@@ -1238,7 +1238,7 @@ class ScadaTestAddressSpace : public AddressSpaceImpl {
 
     struct Category {
       scada::NodeId id;
-      const char* browse_name;
+      const char* browse_name = nullptr;
       std::u16string_view display_name;
     };
     const Category kCategories[] = {

@@ -248,7 +248,7 @@ class NodeServiceImpl : private NodeServiceImplContext,
   // Fetch requested before the channel opened. The model is pinned so the
   // requester's node survives until the fetch can actually start.
   struct PendingNodeFetch {
-    NodeFetchStatus status;
+    NodeFetchStatus status{};
     std::shared_ptr<NodeModelImpl> model;
   };
 
