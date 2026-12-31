@@ -134,8 +134,7 @@ namespace scada::opcua_bridge {
   MAP(Bad_WriteNotSupported, Bad_WriteNotSupported)                     \
   MAP(Bad_DeviceFailure, Bad_DeviceFailure)                             \
   MAP(Bad_ConfigurationError, Bad_ConfigurationError)                   \
-  MAP(Bad_OutOfService, Bad_OutOfService)                               \
-  MAP(Bad_ContinuationPointInvalid, Bad_ContinuationPointInvalid)
+  MAP(Bad_OutOfService, Bad_OutOfService)
 
 // Core codes that share a wire code with an entry in the table above.
 //
@@ -262,6 +261,10 @@ inline scada::StatusCode ToScada(opcua::StatusCode c) {
     case opcua::StatusCode::Bad_ArgumentsMissing:
     case opcua::StatusCode::Bad_TooManyArguments:
       return scada::StatusCode::Bad_WrongCallArguments;
+    // An archive refused what a HistoryRead asked for.
+    case opcua::StatusCode::Bad_TimestampNotSupported:
+    case opcua::StatusCode::Bad_AggregateListMismatch:
+      return scada::StatusCode::Bad_HistoryOperationInvalid;
     case opcua::StatusCode::Bad_InternalError:
       return scada::StatusCode::Bad;
     // A secured channel saw a replayed or out-of-order chunk and is being
