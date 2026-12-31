@@ -18,6 +18,25 @@
 
 namespace {
 
+// Whether the caller may call the method `method`, as the router decides when
+// it is called: by the node's own RolePermissions when it carries some, else by
+// the defaults. The Roles themselves come from the router
+// (ServiceContext::role_ids); without one, from the caller's rights.
+bool MayCall(const scada::ServiceContext& context, const scada::Node& method) {
+  if (!method.role_permissions()) {
+    return scada::IsPermitted(context.user_rights(), context.is_anonymous(),
+                              scada::Permission::kCall);
+  }
+  const scada::Permission permissions =
+      context.role_ids().empty()
+          ? scada::PermissionsForUserFrom(*method.role_permissions(),
+                                          context.user_rights(),
+                                          context.is_anonymous())
+          : scada::PermissionsForRoles(*method.role_permissions(),
+                                       context.role_ids());
+  return scada::Contains(permissions, scada::Permission::kCall);
+}
+
 // ValueRank values: OPC UA Part 3 §5.6.2 Variable NodeClass,
 // https://reference.opcfoundation.org/Core/Part3/v105/docs/5.6.2
 constexpr scada::Int32 kAny = -2;
@@ -236,9 +255,7 @@ scada::DataValue SyncAttributeServiceImpl::ReadNode(
       case scada::AttributeId::Executable:
         return scada::MakeReadResult(true);
       case scada::AttributeId::UserExecutable:
-        return scada::MakeReadResult(
-            scada::IsPermitted(context.user_rights(), context.is_anonymous(),
-                               scada::Permission::kCall));
+        return scada::MakeReadResult(MayCall(context, node));
     }
   }
 

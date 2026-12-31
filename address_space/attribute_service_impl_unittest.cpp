@@ -257,6 +257,52 @@ TEST(AttributeServiceImpl, MethodUserExecutableFollowsCallPermission) {
       scada::Variant{false});
 }
 
+// Backlog 1273: a method's own RolePermissions decide who may call it, so they
+// decide UserExecutable too.
+TEST(AttributeServiceImpl, UserExecutableFollowsTheMethodsOwnPermissions) {
+  TestAddressSpace address_space;
+  const scada::NodeId method_id{700, TestAddressSpace::kNamespaceIndex};
+  address_space.CreateNode(
+      {.node_id = method_id,
+       .node_class = scada::NodeClass::Method,
+       .parent_id = address_space.kTestNode1Id,
+       .reference_type_id = scada::id::HasComponent,
+       .attributes = scada::NodeAttributes{.browse_name = "TestMethod",
+                                           .display_name = u"TestMethod"}});
+  const scada::NodeId engineer =
+      scada::WellKnownRoleId(scada::WellKnownRole::kEngineer);
+  const scada::NodeId operator_role =
+      scada::WellKnownRoleId(scada::WellKnownRole::kOperator);
+
+  const auto executable = [&](const scada::ServiceContext& context) {
+    return address_space.sync_attribute_service_impl
+        .Read(context,
+              std::vector<scada::ReadValueId>{
+                  {.node_id = method_id,
+                   .attribute_id = scada::AttributeId::UserExecutable}})
+        .at(0)
+        .value;
+  };
+  const auto user = [](scada::AccessRight right) {
+    return scada::ServiceContext{}
+        .with_user_id(scada::NodeId{1, 1})
+        .with_user_rights(scada::AccessRightBit(right));
+  };
+  const scada::ServiceContext configurer = user(scada::AccessRight::kConfigure);
+  const scada::ServiceContext controller = user(scada::AccessRight::kControl);
+  EXPECT_EQ(executable(configurer), scada::Variant{true});
+
+  address_space.GetMutableNode(method_id)->SetRolePermissions(
+      {{.role_id = operator_role, .permissions = scada::Permission::kCall},
+       {.role_id = engineer, .permissions = scada::Permission::kBrowse}});
+  EXPECT_EQ(executable(configurer), scada::Variant{false});
+  EXPECT_EQ(executable(controller), scada::Variant{true});
+  // The Roles the session holds go before what its rights suggest.
+  EXPECT_EQ(
+      executable(user(scada::AccessRight::kControl).with_role_ids({engineer})),
+      scada::Variant{false});
+}
+
 TEST(AttributeServiceImpl, ServesUserRolePermissionsAndGatesRolePermissions) {
   TestAddressSpace address_space;
 
