@@ -498,9 +498,10 @@ std::vector<NodeRef::Reference> NodeModelImpl::GetReferences(
   // `reference_type_id`. Standard (namespace 0) reference types are resolved
   // statically — their subtype hierarchy is fixed and known without the
   // ReferenceType node being fetched, which matters for remote data where those
-  // nodes are not resident. Custom, server-defined reference types fall back to
-  // the address-space walk (which yields false while the type is unfetched, the
-  // pre-existing behavior).
+  // nodes are not resident. Custom, server-defined reference types are walked
+  // through their nodes: `GetNode` starts the fetch of one that is not there,
+  // so the reference is missed until its type arrives and found by a later
+  // call. A client loads all types when it signs in, before anyone asks.
   auto matches = [&](const scada::NodeId& ref_type_id) {
     if (std::optional<bool> known =
             scada::IsStandardReferenceSubtype(ref_type_id, reference_type_id)) {

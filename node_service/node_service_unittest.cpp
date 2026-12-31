@@ -177,6 +177,39 @@ TEST(StaticNodeServiceTest, GetReferenceFindsTheEdgeToTheRequestedTarget) {
                    .target);
 }
 
+// Backlog 335: a server's own reference type was matched by its exact id only,
+// so asking for its supertype silently found nothing.
+TEST(StaticNodeServiceTest, FindsReferencesOfACustomSubtype) {
+  StaticNodeService node_service;
+  const scada::NodeId base_type_id{10, 2};
+  const scada::NodeId type_id{11, 2};
+  const scada::NodeId source_id{1, 2};
+  const scada::NodeId target_id{2, 2};
+
+  node_service.Add({.node_id = base_type_id,
+                    .node_class = scada::NodeClass::ReferenceType,
+                    .supertype_id = scada::id::NonHierarchicalReferences});
+  node_service.Add({.node_id = type_id,
+                    .node_class = scada::NodeClass::ReferenceType,
+                    .supertype_id = base_type_id});
+  node_service.Add({.node_id = target_id,
+                    .node_class = scada::NodeClass::Object,
+                    .type_definition_id = scada::id::BaseObjectType});
+  node_service.Add({.node_id = source_id,
+                    .node_class = scada::NodeClass::Object,
+                    .type_definition_id = scada::id::BaseObjectType,
+                    .references = {{.reference_type_id = type_id,
+                                    .forward = true,
+                                    .node_id = target_id}}});
+
+  const NodeRef source = node_service.GetNode(source_id);
+  EXPECT_EQ(source.target(type_id).node_id(), target_id);
+  EXPECT_EQ(source.target(base_type_id).node_id(), target_id);
+  EXPECT_THAT(source.targets(scada::id::NonHierarchicalReferences),
+              Contains(Property(&NodeRef::node_id, target_id)));
+  EXPECT_THAT(source.targets(scada::id::HierarchicalReferences), IsEmpty());
+}
+
 // Regression: v3 used to answer GetScadaNode from the node model, which
 // returned an empty (service-less) scada::node — every read/subscribe through
 // NodeRef::scada_node() completed with Bad_Disconnected. The service must

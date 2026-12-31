@@ -18,6 +18,12 @@ class StaticNodeService final : public NodeService {
   void Add(scada::NodeState node_state);
   void AddAll(std::span<const scada::NodeState> node_states);
 
+  // Whether reference type `type_id` is `supertype_id` or a subtype of it.
+  // Standard types are known without their nodes; a server's own type is
+  // followed through the nodes added here, as far as they go.
+  bool IsReferenceSubtype(scada::NodeId type_id,
+                          const scada::NodeId& supertype_id) const;
+
   // NodeService
   virtual NodeRef GetNode(const scada::NodeId& node_id) override;
 
@@ -110,6 +116,9 @@ class StaticNodeService final : public NodeService {
   scada::NodeState MakePropNodeState(const scada::NodeId& node_id,
                                      const scada::NodeId& prop_decl_id,
                                      const scada::Variant& prop_value);
+
+  // The type that type `type_id` derives from, null if not known here.
+  scada::NodeId GetSupertypeId(const scada::NodeId& type_id) const;
 
   NodeRef::Reference GetReference(const scada::ReferenceDescription& desc);
 

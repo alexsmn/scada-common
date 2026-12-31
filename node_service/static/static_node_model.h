@@ -1,5 +1,6 @@
 #pragma once
 
+#include "base/lifetime.h"
 #include "common/node_state.h"
 #include "node_service/node_ref.h"
 
@@ -31,6 +32,10 @@ class StaticNodeModel {
                                   bool forward) const;
   NodeRef GetChild(const scada::QualifiedName& child_name) const;
   scada::node GetScadaNode() const;
+
+  const scada::NodeState& node_state() const SCADA_LIFETIME_BOUND {
+    return node_state_;
+  }
 
  private:
   StaticNodeService& service_;

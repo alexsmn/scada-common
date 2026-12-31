@@ -5,6 +5,10 @@
 #include "common/data_services_util.h"
 #include "model/nested_node_ids.h"
 #include "node_service/static/static_node_model.h"
+#include "scada/standard_reference_types.h"
+
+#include <algorithm>
+#include <optional>
 
 namespace {
 
@@ -206,6 +210,39 @@ scada::NodeState StaticNodeService::MakePropNodeState(
           .parent_id = node_id,
           .reference_type_id = scada::id::HasProperty,
           .attributes = {.value = prop_value}};
+}
+
+bool StaticNodeService::IsReferenceSubtype(
+    scada::NodeId type_id,
+    const scada::NodeId& supertype_id) const {
+  for (; !type_id.is_null(); type_id = GetSupertypeId(type_id)) {
+    if (type_id == supertype_id)
+      return true;
+    if (std::optional<bool> known =
+            scada::IsStandardReferenceSubtype(type_id, supertype_id)) {
+      return *known;
+    }
+  }
+  return false;
+}
+
+scada::NodeId StaticNodeService::GetSupertypeId(
+    const scada::NodeId& type_id) const {
+  const auto is_supertype = [](const scada::ReferenceDescription& desc) {
+    return !desc.forward && desc.reference_type_id == scada::id::HasSubtype;
+  };
+  if (const auto type = FindNode(type_id)) {
+    const scada::NodeState& state = type->node_state();
+    if (!state.supertype_id.is_null())
+      return state.supertype_id;
+    if (auto i = std::ranges::find_if(state.references, is_supertype);
+        i != state.references.end()) {
+      return i->node_id;
+    }
+  }
+  const auto& inverse = inverse_references(type_id);
+  auto i = std::ranges::find_if(inverse, is_supertype);
+  return i != inverse.end() ? i->node_id : scada::NodeId{};
 }
 
 NodeRef::Reference StaticNodeService::GetReference(

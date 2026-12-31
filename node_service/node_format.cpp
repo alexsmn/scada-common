@@ -11,47 +11,41 @@
 #include "scada/tvq.h"
 #include <format>
 
+std::u16string GetStatusMarks(const NodeRef& node, scada::Qualifier qualifier) {
+  std::u16string marks;
+
+  if (qualifier.failed())
+    marks += u'Н';
+  else if (qualifier.misconfigured())
+    marks += u'К';
+  else if (qualifier.offline())
+    marks += u'С';
+
+  if (qualifier.manual())
+    marks += u'Р';
+  else if (qualifier.backup())
+    marks += u'2';
+
+  if (IsInstanceOf(node, scada::data_items::id::DataItemType) &&
+      node[scada::data_items::id::DataItemType_Locked].value().get_or(false))
+    marks += u'Б';
+
+  if (qualifier.stale())
+    marks += u'У';
+
+  if (qualifier.limit() != scada::Qualifier::LIMIT_NORMAL)
+    marks += u'В';
+
+  return marks;
+}
+
 void FmtAddMods(const NodeRef& node,
                 scada::Qualifier qualifier,
                 std::u16string& text,
                 int flags) {
-  std::u16string mods;
-  mods.reserve(16);
-
-  mods += u'[';
-
-  if (qualifier.failed())
-    mods += u'Н';
-  else if (qualifier.misconfigured())
-    mods += u'К';
-  else if (qualifier.offline())
-    mods += u'С';
-
-  if (qualifier.manual())
-    mods += u'Р';
-  else if (qualifier.backup())
-    mods += u'2';
-
-  if (IsInstanceOf(node, scada::data_items::id::DataItemType) &&
-      node[scada::data_items::id::DataItemType_Locked].value().get_or(false))
-    mods += u'Б';
-
-  if (qualifier.stale())
-    mods += u'У';
-
-  if (qualifier.limit() != scada::Qualifier::LIMIT_NORMAL)
-    mods += u'В';
-
-  if (mods.size() > 1) {
-    /*if (flags&FORMAT_COLOR) {
-      mods.insert(0, "{b");
-      mods.append("}");
-    } else*/
-
-    mods += u']';
-    mods += u' ';
-
-    text.insert(0, mods);
+  if (const std::u16string marks = GetStatusMarks(node, qualifier);
+      !marks.empty()) {
+    text.insert(0, u"[" + marks + u"] ");
   }
 }
 
