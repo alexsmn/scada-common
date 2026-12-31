@@ -107,4 +107,60 @@
       <Reference ReferenceType="HasModellingRule">i=11508</Reference>
     </References>
   </UAVariable>
+  <!-- Drafts of displays (ADR 0021, decision 2). Only the file store tier
+       serves the methods. Described in
+       scada-tier-filesystem/docs/display_drafts.md. The one
+       object of the type is in opcua_base.xml. -->
+  <UAObjectType NodeId="ns=1;i=15259" BrowseName="DisplayDraftsType" SymbolicName="DisplayDraftsType">
+    <DisplayName Locale="ru">Черновики мнемосхем</DisplayName>
+    <DisplayName Locale="en">Display drafts</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
+    </References>
+  </UAObjectType>
+  <UAMethod NodeId="ns=1;i=15260" BrowseName="ListDrafts" SymbolicName="DisplayDraftsType_ListDrafts" ParentNodeId="ns=1;i=15259">
+    <DisplayName Locale="ru">Получить список черновиков</DisplayName>
+    <DisplayName Locale="en">List drafts</DisplayName>
+    <Description>Takes nothing. Answers four arrays of one length: the displays (NodeId), the versions of their drafts (String), who saved each last (NodeId) and when (String, ISO 8601, UTC).</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15259</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15261" BrowseName="ReadDraft" SymbolicName="DisplayDraftsType_ReadDraft" ParentNodeId="ns=1;i=15259">
+    <DisplayName Locale="ru">Прочитать черновик</DisplayName>
+    <DisplayName Locale="en">Read a draft</DisplayName>
+    <Description>Takes a display (NodeId). Answers what to edit: the contents (ByteString) of its draft, or of the display itself when it has none; the version of the draft, empty when there is none; the version of the display the draft was started from; the version of the display now, empty when there is no such display; who saved the draft last (NodeId) and when (String).</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15259</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15262" BrowseName="SaveDraft" SymbolicName="DisplayDraftsType_SaveDraft" ParentNodeId="ns=1;i=15259">
+    <DisplayName Locale="ru">Сохранить черновик</DisplayName>
+    <DisplayName Locale="en">Save a draft</DisplayName>
+    <Description>Takes a display (NodeId), the contents (ByteString), the version of the draft the caller has, empty to start one, and the version of the display the contents were started from, empty for a new display. Answers the new version of the draft and when it was saved. Refused with Bad_InvalidState when that is no longer the version of the draft.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15259</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15263" BrowseName="DiscardDraft" SymbolicName="DisplayDraftsType_DiscardDraft" ParentNodeId="ns=1;i=15259">
+    <DisplayName Locale="ru">Удалить черновик</DisplayName>
+    <DisplayName Locale="en">Discard a draft</DisplayName>
+    <Description>Takes a display (NodeId) and the version of its draft. Refused with Bad_InvalidState when that is no longer the version of the draft.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15259</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15264" BrowseName="PublishDraft" SymbolicName="DisplayDraftsType_PublishDraft" ParentNodeId="ns=1;i=15259">
+    <DisplayName Locale="ru">Опубликовать черновик</DisplayName>
+    <DisplayName Locale="en">Publish a draft</DisplayName>
+    <Description>Takes a display (NodeId), the version of its draft and the version of the display it replaces, empty when there is no such display. Replaces the display and removes the draft. Answers the new version of the display. Refused with Bad_InvalidState when either version is no longer the current one.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15259</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
 </UANodeSet>

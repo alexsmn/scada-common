@@ -295,6 +295,15 @@ TEST(ModelFrozenIds, NodeIdValues) {
 
   // filesystem:: and opc::
   EXPECT_EQ(filesystem::id::FileSystem.numeric_id(), 304u);
+  // Drafts of displays (ADR 0021).
+  EXPECT_EQ(filesystem::id::DisplayDraftsType.numeric_id(), 15259u);
+  EXPECT_EQ(filesystem::id::DisplayDraftsType_ListDrafts.numeric_id(), 15260u);
+  EXPECT_EQ(filesystem::id::DisplayDraftsType_ReadDraft.numeric_id(), 15261u);
+  EXPECT_EQ(filesystem::id::DisplayDraftsType_SaveDraft.numeric_id(), 15262u);
+  EXPECT_EQ(filesystem::id::DisplayDraftsType_DiscardDraft.numeric_id(),
+            15263u);
+  EXPECT_EQ(filesystem::id::DisplayDraftsType_PublishDraft.numeric_id(),
+            15264u);
   EXPECT_EQ(opc::id::OPC.numeric_id(), 329u);
 }
 

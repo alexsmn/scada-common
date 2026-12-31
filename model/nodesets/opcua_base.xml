@@ -391,4 +391,18 @@
     <AttributeValue type="Double">60000</AttributeValue>
     <Reference type="NS0.40" forward="true" target="NS0.68" targetClass="VariableType" />
   </Node>
+  <!-- The drafts of displays (filesystem.xml, DisplayDraftsType), for the
+       Configure right (scada::IsDisplayDraftsNode). It is in the namespace of
+       the files, which every proxy already routes to the file store tier; the
+       files there have string ids. It is not under FileSystem, whose whole tree
+       the Qt client copies to the workstation. It is here because the reader of
+       the UANodeSet files puts every vendor namespace into SCADA. -->
+  <Node id="FILESYSTEM_FILE.1" class="Object" typeDefinition="SCADA.15259" parent="NS0.85" parentReference="NS0.35" browseName="DisplayDrafts" displayName="DisplayDrafts">
+    <Reference type="NS0.40" forward="true" target="SCADA.15259" targetClass="ObjectType" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15260" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15261" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15262" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15263" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15264" targetClass="Method" />
+  </Node>
 </AddressSpace>
