@@ -704,6 +704,14 @@ void NodeModelImpl::OnNodeDeleted() {
   NotifyCallbacks();
 }
 
+void NodeModelImpl::OnNodeAddedAgain() {
+  if (!deleted_)
+    return;
+  deleted_ = false;
+  failed_status_ = NodeFetchStatus::NodeAndChildren;
+  RereadAfterChange();
+}
+
 void NodeModelImpl::AddFetchStatus(NodeFetchStatus fetch_status) {
   if (Includes(fetch_status_, fetch_status))
     return;

@@ -134,6 +134,10 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   // Bad_WrongNodeId rather than hanging.
   void OnNodeDeleted();
 
+  // The server has a node of this id again. It is read like one whose read
+  // failed. Does nothing unless the node was deleted.
+  void OnNodeAddedAgain();
+
   // --- Per-node reads (invoked by the service on behalf of a NodeRef). ------
 
   scada::Variant GetAttribute(scada::AttributeId attribute_id) const;
@@ -228,7 +232,7 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   scada::Status children_status_{scada::StatusCode::Good};
   NodeFetchStatus fetch_status_{};
 
-  // Set for good: what is read later was read before the deletion.
+  // What is read while it is set was read before the deletion.
   bool deleted_ = false;
 
   // Depth already requested from the service; unioned across callers so a

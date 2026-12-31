@@ -327,8 +327,10 @@ void NodeServiceImpl::OnModelChanged(const scada::ModelChangeEvent& event) {
   }
 
   if (event.verb & scada::ModelChangeEvent::NodeAdded) {
-    if (FindNodeModel(event.node_id)) {
-      // TODO: Log error.
+    // Resident only if somebody still holds it from before a deletion.
+    if (const std::shared_ptr<NodeModelImpl> node =
+            FindNodeModel(event.node_id)) {
+      node->OnNodeAddedAgain();
     }
     return;
   }
@@ -339,6 +341,7 @@ void NodeServiceImpl::OnModelChanged(const scada::ModelChangeEvent& event) {
   // Observers hear of the change at once above, as they do for a node that is
   // not resident, and again once its new state is in.
   RequestRefresh(event.node_id);
+  RereadAfterChange(event.node_id);
 }
 
 void NodeServiceImpl::OnNodeSemanticsChanged(
@@ -350,6 +353,7 @@ void NodeServiceImpl::OnNodeSemanticsChanged(
 
   // They are told again once the new state of a resident node is in.
   RequestRefresh(event.node_id);
+  RereadAfterChange(event.node_id);
 }
 
 void NodeServiceImpl::OnFetchNode(const scada::NodeId& node_id,
@@ -486,6 +490,12 @@ void NodeServiceImpl::OnFetchSettled(const scada::NodeId& node_id) {
     RequestRefresh(node_id);
 }
 
+void NodeServiceImpl::RereadAfterChange(const scada::NodeId& node_id) {
+  // Kept, since the read may let go of the node.
+  if (const std::shared_ptr<NodeModelImpl> model = FindNodeModel(node_id))
+    model->RereadAfterChange();
+}
+
 void NodeServiceImpl::RequestRefresh(const scada::NodeId& node_id) {
   // What is being loaded may have been read before the change, so it is read
   // once more afterwards. What is loaded already does not wait for it: the
@@ -501,15 +511,10 @@ void NodeServiceImpl::RequestRefresh(const scada::NodeId& node_id) {
   if (!IsRefreshable(*model)) {
     // Its children may be in, and are as they were before the change. They are
     // brought up to date once the node itself is read again.
-    if (model->HasFailed(NodeFetchStatus::NodeOnly)) {
+    if (model->HasFailed(NodeFetchStatus::NodeOnly))
       refreshes_after_fetch_.insert(node_id);
-      model->RereadAfterChange();
-    }
     return;
   }
-  // The refresh leaves out children that were not read.
-  if (model->HasFailed(NodeFetchStatus::ChildrenOnly))
-    model->RereadAfterChange();
 
   const auto [i, inserted] =
       refreshes_.try_emplace(node_id, RefreshState::Queued);

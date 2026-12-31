@@ -664,6 +664,38 @@ TEST_F(V3NodeServiceRereadTest, ADeletedNodeIsNotBroughtBackByALateAnswer) {
   EXPECT_TRUE(fetched.empty());
 }
 
+// The node waits for its server, which keeps it through the deletion.
+TEST_F(V3NodeServiceRereadTest, ANodeCreatedAgainIsRead) {
+  fetcher_->node_status = scada::StatusCode::Bad_Disconnected;
+  node_service_->GetNode(Id()).StartFetch(NodeFetchStatus::NodeOnly);
+  Drain(executor_);
+  view_events_->OnModelChanged(
+      {.node_id = Id(), .verb = scada::ModelChangeEvent::NodeDeleted});
+  EXPECT_EQ(FetchNode().code(), scada::StatusCode::Bad_WrongNodeId);
+
+  view_events_->OnModelChanged(
+      {.node_id = Id(), .verb = scada::ModelChangeEvent::NodeAdded});
+  fetcher_->node_status = scada::StatusCode::Good;
+  EXPECT_TRUE(FetchNodeAndChildren());
+  EXPECT_FALSE(node_service_->GetNode(Id()).browse_name().empty());
+}
+
+// A change is read at once, and if that fails, not again before the pause.
+TEST_F(V3NodeServiceRereadTest, AChangeOfAFailedNodeIsReadOnce) {
+  MakeService(std::chrono::hours{1});
+  for (const scada::StatusCode failure :
+       {scada::StatusCode::Bad_Timeout, scada::StatusCode::Bad_Disconnected}) {
+    fetcher_->node_status = scada::StatusCode::Bad_Timeout;
+    EXPECT_FALSE(FetchNode());
+    fetcher_->node_status = failure;
+    const int node_reads = fetcher_->node_reads;
+    view_events_->OnModelChanged(
+        {.node_id = Id(), .verb = scada::ModelChangeEvent::ReferenceAdded});
+    Drain(executor_);
+    EXPECT_EQ(fetcher_->node_reads, node_reads + 1);
+  }
+}
+
 // The children were read before the change, and the node after it.
 TEST_F(V3NodeServiceRereadTest, AChangeOfAFailedNodeReachesItsChildren) {
   fetcher_->node_status = scada::StatusCode::Bad_Timeout;

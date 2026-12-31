@@ -197,6 +197,10 @@ class NodeServiceImpl : private NodeServiceImplContext,
   // runs share one further read, and only so many nodes are read at once, so a
   // burst of events costs no burst of requests.
   void RequestRefresh(const scada::NodeId& node_id);
+  // Reads at once what failed of a resident node, which RequestRefresh leaves
+  // out. Only for a change the server has just reported: made after each
+  // failure, it would leave no pause between the reads.
+  void RereadAfterChange(const scada::NodeId& node_id);
   void StartQueuedRefreshes();
   Awaitable<void> RefreshNode(std::shared_ptr<NodeModelImpl> model);
   void OnRefreshFinished(const scada::NodeId& node_id);
