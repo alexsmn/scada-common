@@ -791,8 +791,11 @@ void NodeServiceImpl::OnChannelOpened() {
 void NodeServiceImpl::RetryDisconnectedFetches() {
   auto parked = std::move(disconnected_fetch_nodes_);
   disconnected_fetch_nodes_.clear();
-  for (auto& [node_id, pending] : parked)
-    SpawnFetch(node_id, pending.status, std::move(pending.model));
+  for (auto& [node_id, pending] : parked) {
+    SpawnFetch(node_id, pending.status, pending.model);
+    // Its children may have failed for the same reason.
+    pending.model->RereadOnReconnect();
+  }
 
   const auto refreshes = std::exchange(disconnected_refreshes_, {});
   for (const scada::NodeId& node_id : refreshes)

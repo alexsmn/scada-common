@@ -103,6 +103,9 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   scada::Status GetStatus() const { return status_; }
   scada::Status GetChildrenStatus() const { return children_status_; }
 
+  // Reads the failed parts again without a pause: the server is back.
+  void RereadOnReconnect();
+
   // Told by the service that a read of the node waits for a reconnect.
   void OnParked();
 
@@ -184,8 +187,8 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   void StartReread();
 
   // Whether a request for `requested_status` has its answer: every part of it
-  // is read or has failed, and is not being read again. A failed part answers
-  // for one that waits for its server.
+  // is read or has failed, and is not being read again. A node that failed
+  // answers for its children too while they wait for a connection.
   bool IsAnswered(NodeFetchStatus requested_status) const;
 
   // Completes every queued request that is answered now.

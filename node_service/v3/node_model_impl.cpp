@@ -314,6 +314,11 @@ void NodeModelImpl::StartReread() {
   service_.RetryParked(node_id_);
 }
 
+void NodeModelImpl::RereadOnReconnect() {
+  reread_time_ = {};
+  StartReread();
+}
+
 void NodeModelImpl::OnParked() {
   NotifyCallbacks();
 }
@@ -324,11 +329,10 @@ bool NodeModelImpl::IsAnswered(NodeFetchStatus requested_status) const {
   const NodeFetchStatus missing = Without(requested_status, answered);
   if (IsEmpty(missing))
     return true;
-  // One part failed, and the other waits for a server that is down.
-  const bool failed =
-      (Includes(answered, NodeFetchStatus::NodeOnly) && !status_) ||
-      (Includes(answered, NodeFetchStatus::ChildrenOnly) && !children_status_);
-  return failed && service_.IsParked(node_id_, missing);
+  // The node itself failed, and its children wait for a connection. The other
+  // way round the node is waited for: without it there is nothing to show.
+  return Includes(answered, NodeFetchStatus::NodeOnly) && !status_ &&
+         service_.IsParked(node_id_, missing);
 }
 
 void NodeModelImpl::OnChildrenFetched(

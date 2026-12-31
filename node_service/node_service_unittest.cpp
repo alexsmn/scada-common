@@ -624,22 +624,16 @@ TEST_F(V3NodeServiceRereadTest, ANodeReadAgainIsNotReadOnReconnect) {
   EXPECT_EQ(fetcher_->node_reads, node_reads);
 }
 
-// Whoever asks for both parts is told of the one that failed, though the other
-// waits for its server.
-TEST_F(V3NodeServiceRereadTest, AFailedPartAnswersForOneThatWaits) {
-  for (const bool node_fails : {true, false}) {
-    MakeService(std::chrono::milliseconds{0});
-    fetcher_->node_status = node_fails ? scada::StatusCode::Bad_Timeout
-                                       : scada::StatusCode::Bad_Disconnected;
-    fetcher_->children_status = node_fails ? scada::StatusCode::Bad_Disconnected
-                                           : scada::StatusCode::Bad_Timeout;
-    EXPECT_FALSE(FetchNodeAndChildren());
-
-    // Both are read once the server is back, though nothing says that it is.
-    fetcher_->node_status = scada::StatusCode::Good;
-    fetcher_->children_status = scada::StatusCode::Good;
-    EXPECT_TRUE(FetchNodeAndChildren());
-  }
+// Whoever asks for both parts is told that the node failed, though its children
+// wait for their server.
+TEST_F(V3NodeServiceRereadTest, AFailedNodeAnswersForItsWaitingChildren) {
+  fetcher_->node_status = scada::StatusCode::Bad_Timeout;
+  fetcher_->children_status = scada::StatusCode::Bad_Disconnected;
+  EXPECT_FALSE(FetchNodeAndChildren());
+  // Both are read once the server is back, though nothing says that it is.
+  fetcher_->node_status = scada::StatusCode::Good;
+  fetcher_->children_status = scada::StatusCode::Good;
+  EXPECT_TRUE(FetchNodeAndChildren());
 
   // A refusal is not made again, and still is a failure.
   MakeService(std::chrono::milliseconds{0});
@@ -649,22 +643,29 @@ TEST_F(V3NodeServiceRereadTest, AFailedPartAnswersForOneThatWaits) {
             scada::StatusCode::Bad_UserAccessDenied);
 }
 
-// Another view asked for the children, and that ends no wait for the node.
-TEST_F(V3NodeServiceRereadTest, ANodeAloneWaitsOnForItsServer) {
+// A second server is not connected yet, and the views fill in once it is.
+TEST_F(V3NodeServiceRereadTest, ANodeWaitsForItsServerWhateverItsChildren) {
+  MakeService(std::chrono::hours{1});
   fetcher_->node_status = scada::StatusCode::Bad_Disconnected;
   fetcher_->children_status = scada::StatusCode::Bad_Timeout;
-  scada::Status status = scada::StatusCode::Uncertain;
-  CoSpawn(executor_, [this, &status]() -> Awaitable<void> {
-    status = co_await FetchNodeStatus(node_service_->GetNode(Id()));
+  scada::Status node = scada::StatusCode::Uncertain;
+  scada::Status both = scada::StatusCode::Uncertain;
+  CoSpawn(executor_, [this, &node]() -> Awaitable<void> {
+    node = co_await FetchNodeStatus(node_service_->GetNode(Id()));
+  });
+  CoSpawn(executor_, [this, &both]() -> Awaitable<void> {
+    both = co_await FetchChildrenStatus(node_service_->GetNode(Id()));
   });
   Drain(executor_);
-  EXPECT_FALSE(FetchNodeAndChildren());
-  EXPECT_EQ(status.code(), scada::StatusCode::Uncertain);
+  EXPECT_EQ(node.code(), scada::StatusCode::Uncertain);
+  EXPECT_EQ(both.code(), scada::StatusCode::Uncertain);
 
   fetcher_->node_status = scada::StatusCode::Good;
+  fetcher_->children_status = scada::StatusCode::Good;
   node_service_->RetryDisconnectedFetches();
   Drain(executor_);
-  EXPECT_TRUE(status);
+  EXPECT_EQ(node.code(), scada::StatusCode::Good);
+  EXPECT_EQ(both.code(), scada::StatusCode::Good);
 }
 
 // It would be asked for as long as a view shows it.

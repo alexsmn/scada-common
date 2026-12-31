@@ -229,8 +229,9 @@ in anew, and its children were taken for read although nobody had asked for them
   first read. A change the server reported meanwhile does not shorten the pause,
   since an import reports thousands of them, and is read once the node is
   back (`NodeServiceImpl::RequestRefresh`).
-- A part that failed answers a request for both while the other part waits for its
-  server. A request for the waiting part alone goes on waiting. Without a connection nothing is read again,
+- A node that failed answers a request for it and its children while the children
+  wait for a connection. A node that waits for its server is waited for, whatever
+  became of its children, and they are read again with it. Without a connection nothing is read again,
   and the old failure is the answer.
 
 - A node deleted and created again under the same id while somebody holds it is
