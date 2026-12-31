@@ -97,16 +97,11 @@ namespace {
 using ReferenceRewriter =
     std::function<std::optional<std::string>(std::string_view reference)>;
 
-// The single name `text` consists of, unbraced, or nullopt. The lexer throws
-// on text it cannot read, which is then not a single name either.
+// The single name `text` consists of, unbraced, or nullopt.
 std::optional<std::string> UnbracedSingleName(std::string_view text) {
   std::string name;
-  try {
-    if (!ScadaExpression::IsSingleName(text, name))
-      return std::nullopt;
-  } catch (...) {
+  if (!ScadaExpression::IsSingleName(text, name))
     return std::nullopt;
-  }
   if (Unquote(name, '{', '}'))
     return std::nullopt;
   return name;
