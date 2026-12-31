@@ -227,6 +227,7 @@ RoleSetContainerType,security
 RoleType,security
 RoleType_AddIdentity,security
 RoleType_Authoring,security
+RoleType_ConfigurationRole,security
 RoleType_RemoveIdentity,security
 ScadaEventType,scada
 ScadaEventType_AckedState,scada

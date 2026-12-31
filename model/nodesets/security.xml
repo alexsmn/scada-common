@@ -164,6 +164,18 @@
     </References>
     <Value><uax:Boolean>false</uax:Boolean></Value>
   </UAVariable>
+  <!-- Which of a hosted configuration's fixed roles this one is
+       (scada::security::ConfigurationRole); 0 is an ordinary group. -->
+  <UAVariable NodeId="ns=1;i=432" BrowseName="ConfigurationRole" SymbolicName="RoleType_ConfigurationRole" ParentNodeId="ns=1;i=354" DataType="Int32">
+    <DisplayName Locale="ru">Роль в конфигурации</DisplayName>
+    <DisplayName Locale="en">Role in the configuration</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=354</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value><uax:Int32>0</uax:Int32></Value>
+  </UAVariable>
   <UAReferenceType NodeId="ns=1;i=356" BrowseName="HasConfiguration" SymbolicName="HasConfiguration">
     <DisplayName Locale="ru">Конфигурация</DisplayName>
     <DisplayName Locale="en">Configuration</DisplayName>
