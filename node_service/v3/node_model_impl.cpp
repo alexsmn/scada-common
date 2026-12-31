@@ -20,6 +20,16 @@
 
 namespace v3 {
 
+// How many of a level's node fetches may be in flight at once.
+//
+// v3 bounds nothing on its own -- NodeServiceImpl::SpawnFetch starts a
+// coroutine per node and caps neither the count nor the queue -- so publishing
+// a whole level at once would put one in-flight request per child on a single
+// session, and a wide folder is thousands of children. The window keeps the
+// depth bounded while collapsing the level's cost from ~2N sequential round
+// trips to ceil(distinct/kChildFetchWindow) of them.
+constexpr size_t kChildFetchWindow = 16;
+
 namespace {
 
 // Edge identity is the (type, direction, target) triple.
@@ -99,6 +109,7 @@ void NodeModelImpl::SetNodeState(scada::NodeState&& node_state) {
   const scada::ReferenceDescriptions old_references =
       std::move(node_state_.references);
   node_state_ = std::move(node_state);
+  ++state_version_;
   RetractMirrorReferences(old_references);
   PushMirrorReferences();
 }
@@ -210,6 +221,7 @@ bool NodeModelImpl::OnValueRefreshed(scada::Variant&& value) {
     return false;
 
   node_state_.attributes.value = std::move(value);
+  ++state_version_;
   NotifyStateChanged();
   NotifySemanticChanged();
   return true;
@@ -272,8 +284,47 @@ void NodeModelImpl::OnChildrenFetched(
         // touches (see NodeServiceImpl::TouchKeepAlive); the cursors
         // themselves do not pin (node_ref.h).
         //
-        // See FetchNodeLevel for why they go in windows.
-        co_await service.FetchNodeLevel(*shared_references);
+        // Issued in windows rather than one node at a time. Each fetch here
+        // is independent of every other -- a child's attributes do not
+        // depend on its sibling's, nor on its own reference type's -- so the
+        // serial form was pure latency: a folder of N children cost ~2N
+        // *sequential* round trips, and since ChildrenOnly is set only after
+        // this loop, nothing above could render for the whole of it.
+        //
+        // StartFetch is what makes this small as well as fast. It is
+        // idempotent per node (NodeServiceImpl::SpawnFetch dedupes on an
+        // in-flight set), and Fetch() on an already-started node registers a
+        // callback instead of issuing a second request -- see StartFetch's
+        // Includes() branch below -- so the second pass of each window joins
+        // work already running rather than starting it again. That is also
+        // why the two passes must not be fused: fusing them is the serial
+        // form again.
+        //
+        // Distinct ids only. Reference types repeat across nearly every
+        // child, so a raw list is ~2N entries for ~N+2 distinct nodes and
+        // would spend most of the window re-joining the same Organizes.
+        std::vector<scada::NodeId> level;
+        level.reserve(shared_references->size() + 2);
+        {
+          std::set<scada::NodeId> seen;
+          for (const auto& ref : *shared_references) {
+            for (const scada::NodeId& id :
+                 {ref.node_id, ref.reference_type_id}) {
+              if (seen.insert(id).second)
+                level.push_back(id);
+            }
+          }
+        }
+
+        for (size_t begin = 0; begin < level.size();
+             begin += kChildFetchWindow) {
+          const size_t end = std::min(begin + kChildFetchWindow, level.size());
+          for (size_t i = begin; i < end; ++i)
+            service.GetNode(level[i]).StartFetch(NodeFetchStatus::NodeOnly);
+          for (size_t i = begin; i < end; ++i) {
+            co_await service.GetNode(level[i]).Fetch(NodeFetchStatus::NodeOnly);
+          }
+        }
 
         // |this| may only be touched past this point: |reference_request|
         // guards against both a superseding request and the model having

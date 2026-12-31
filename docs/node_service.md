@@ -182,11 +182,14 @@ decimals only after a restart (backlog 1301). Now
   again once the new state of the node, its properties and its new children can
   be read. The second is raised only if something differs.
 - **A burst costs no burst of requests.** Changes of one node reported while its
-  read waits or runs share one further read, and at most `kRefreshWindow` nodes
-  are read at once. A change reported during the node's first fetch waits for
+  read waits or runs share one further read, and at most `kRefreshWindow`
+  refreshes run at once. A change reported during the node's first fetch waits for
   it, since that fetch may have been answered from before the change.
-- **A failed read keeps the old state.** After `Bad_Disconnected` the node is
-  read again by `RetryDisconnectedFetches`.
+- **What cannot be read stays as it was** (`NodeFetcher::RefetchNode`,
+  `RefetchChildren`), also when only one browse of several fails. After
+  `Bad_Disconnected` the node is read again by `RetryDisconnectedFetches`, which
+  `OnChannelOpened` calls too. A refresh does not wait for a new child whose
+  server is down, or it would hold its slot until that server is back.
 
 A change made while the client had no connection is not covered: no event
 reports it.

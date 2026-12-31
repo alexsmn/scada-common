@@ -79,6 +79,15 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   // with the pending notifications of OnRefreshed().
   void OnPropertiesRefreshed();
 
+  // The node's own data as last read.
+  const scada::NodeState& node_state() const SCADA_LIFETIME_BOUND {
+    return node_state_;
+  }
+
+  // Grows whenever the node's own data is replaced, so that a slower read can
+  // tell that a later one has overtaken it.
+  int state_version() const { return state_version_; }
+
   // The properties known to be under this node.
   std::vector<scada::NodeId> GetPropertyIds() const;
 
@@ -203,6 +212,7 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   // Immutable snapshots of it are published to observers via
   // NotifyStateChanged.
   scada::NodeState node_state_;
+  int state_version_ = 0;
   scada::ReferenceDescriptions child_references_;
   // Edges that nodes at the other end reported and this node's own fetches did
   // not. Kept apart from |node_state_| so that reading this node again leaves

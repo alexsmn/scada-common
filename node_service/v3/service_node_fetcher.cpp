@@ -166,8 +166,20 @@ ServiceNodeFetcher::ServiceNodeFetcher(ServiceNodeFetcherContext&& context)
 
 scada::CoStatusOr<scada::NodeState> ServiceNodeFetcher::FetchNode(
     const scada::NodeId& node_id) {
-  scada::NodeState node_state;
-  node_state.node_id = node_id;
+  co_return co_await ReadNode({.node_id = node_id});
+}
+
+scada::CoStatusOr<scada::NodeState> ServiceNodeFetcher::RefetchNode(
+    scada::NodeState previous) {
+  // The service adds these for the parent and the supertype, from the fields.
+  std::erase_if(previous.references,
+                [](const auto& reference) { return !reference.forward; });
+  co_return co_await ReadNode(std::move(previous));
+}
+
+scada::CoStatusOr<scada::NodeState> ServiceNodeFetcher::ReadNode(
+    scada::NodeState node_state) {
+  const scada::NodeId node_id = node_state.node_id;
 
   // Attributes. Value is read for every node (property values are needed and
   // Value on non-Variable nodes simply comes back with a bad per-value status
@@ -229,6 +241,15 @@ scada::CoStatusOr<scada::NodeState> ServiceNodeFetcher::FetchNode(
   for (size_t i = 0; i < descriptions.size(); ++i) {
     if (scada::IsBad(browse_results[i].status_code))
       continue;
+    // A browse answers for all references of its direction.
+    if (descriptions[i].direction == scada::BrowseDirection::Inverse) {
+      node_state.parent_id = {};
+      node_state.reference_type_id = {};
+      node_state.supertype_id = {};
+    } else {
+      node_state.type_definition_id = {};
+      node_state.references.clear();
+    }
     for (auto& reference : browse_results[i].references)
       ApplyFetchedReference(node_state, descriptions[i], std::move(reference));
   }
@@ -238,6 +259,25 @@ scada::CoStatusOr<scada::NodeState> ServiceNodeFetcher::FetchNode(
 
 scada::CoStatusOr<scada::ReferenceDescriptions>
 ServiceNodeFetcher::FetchChildren(const scada::NodeId& node_id) {
+  // A bad status of the browse of this node leaves it without children.
+  auto children = co_await BrowseChildren(node_id);
+  if (!children.ok())
+    co_return children.status();
+  co_return std::move(children->references);
+}
+
+scada::CoStatusOr<scada::ReferenceDescriptions>
+ServiceNodeFetcher::RefetchChildren(scada::NodeId node_id) {
+  auto children = co_await BrowseChildren(std::move(node_id));
+  if (!children.ok())
+    co_return children.status();
+  if (scada::IsBad(children->status_code))
+    co_return scada::Status{children->status_code};
+  co_return std::move(children->references);
+}
+
+scada::CoStatusOr<ServiceNodeFetcher::Children>
+ServiceNodeFetcher::BrowseChildren(scada::NodeId node_id) {
   // v3 keeps children in the model's child_references_ and resolves them via
   // GetTargets(HierarchicalReferences, ...). v3 does not browse Aggregates in
   // FetchNode, so every hierarchical child (components, properties, organized
@@ -253,18 +293,20 @@ ServiceNodeFetcher::FetchChildren(const scada::NodeId& node_id) {
   if (!browse_result.ok())
     co_return browse_result.status();
 
-  scada::ReferenceDescriptions references;
+  Children children;
   for (auto& result : browse_result.value()) {
-    if (scada::IsBad(result.status_code))
+    if (scada::IsBad(result.status_code)) {
+      children.status_code = result.status_code;
       continue;
+    }
     for (auto& reference : result.references) {
       if (reference.forward && !reference.reference_type_id.is_null() &&
           !reference.node_id.is_null())
-        references.push_back(std::move(reference));
+        children.references.push_back(std::move(reference));
     }
   }
 
-  co_return references;
+  co_return children;
 }
 
 scada::CoStatusOr<std::vector<std::optional<scada::Variant>>>

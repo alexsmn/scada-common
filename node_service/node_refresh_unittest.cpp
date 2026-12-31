@@ -13,6 +13,7 @@
 #include <gmock/gmock.h>
 
 #include <map>
+#include <set>
 
 namespace v3 {
 namespace {
@@ -39,7 +40,9 @@ class EditableNodeFetcher final : public NodeFetcher {
                          : scada::StatusCode::Bad_WrongNodeId;
     if (status != scada::StatusCode::Good)
       result = status;
-    if (hold) {
+    if (down.contains(node_id))
+      result = scada::StatusCode::Bad_Disconnected;
+    if (hold || hold_only == node_id) {
       scada::base::AsyncCompletion& completion = held_.emplace_back(executor_);
       co_await completion.Wait();
     }
@@ -66,6 +69,10 @@ class EditableNodeFetcher final : public NodeFetcher {
   int children_reads = 0;
   int max_open = 0;
   bool hold = false;
+  // Holds the reads of this node alone.
+  scada::NodeId hold_only;
+  // Nodes of a server that is down.
+  std::set<scada::NodeId> down;
   scada::StatusCode status = scada::StatusCode::Good;
 
  private:
@@ -295,17 +302,114 @@ TEST_F(NodeRefreshTest, AFailedReadKeepsTheOldState) {
 
 TEST_F(NodeRefreshTest, ANodeDeletedWhileReadAgainStaysDeleted) {
   const NodeRef node = Load(kNode, NodeFetchStatus::NodeOnly);
+  Rename(kNode, u"After");
   fetcher_->hold = true;
   ReportSemanticChange(kNode);
   Drain();
   view_events_->OnModelChanged(
       {kNode, {}, scada::ModelChangeEvent::NodeDeleted});
   observer_.ClearEvents();
+  fetcher_->hold = false;
   fetcher_->Release();
   Drain();
 
   EXPECT_THAT(observer_.state_changed_events, IsEmpty());
   EXPECT_THAT(observer_.semantic_changed_node_ids, IsEmpty());
+}
+
+// The connection goes while a change is read, and comes back.
+TEST_F(NodeRefreshTest, AReconnectReadsWhatFailedAsTheConnectionWent) {
+  const NodeRef node = Load(kNode, NodeFetchStatus::NodeOnly);
+  Rename(kNode, u"After");
+  fetcher_->status = scada::StatusCode::Bad_Disconnected;
+  ReportSemanticChange(kNode);
+  Drain();
+  node_service_.OnChannelClosed();
+  ASSERT_EQ(node.display_name(), u"Before");
+
+  fetcher_->status = scada::StatusCode::Good;
+  node_service_.OnChannelOpened();
+  Drain();
+  EXPECT_EQ(node.display_name(), u"After");
+}
+
+// More folders than may be read at once each gain a child of a server that is
+// down. Later changes, of a folder and of another node, still arrive.
+TEST_F(NodeRefreshTest, NewChildrenOfAServerThatIsDownDoNotStopRefreshes) {
+  std::vector<NodeRef> folders;
+  for (unsigned i = 0; i < 40; ++i) {
+    const scada::NodeId folder{1000 + i, 7};
+    const scada::NodeId child{2000 + i, 7};
+    AddNode(folder, u"Before");
+    AddNode(child, u"Child");
+    fetcher_->down.insert(child);
+    folders.push_back(Load(folder, NodeFetchStatus::NodeAndChildren));
+    fetcher_->children[folder] = {{scada::id::Organizes, true, child}};
+  }
+  const NodeRef node = Load(kNode, NodeFetchStatus::NodeOnly);
+
+  for (const NodeRef& folder : folders)
+    ReportReferenceChange(folder.node_id());
+  Drain();
+  Rename(kNode, u"After");
+  Rename(folders[0].node_id(), u"After");
+  ReportSemanticChange(kNode);
+  ReportSemanticChange(folders[0].node_id());
+  Drain();
+  EXPECT_EQ(node.display_name(), u"After");
+  EXPECT_EQ(folders[0].display_name(), u"After");
+
+  fetcher_->down.clear();
+  node_service_.RetryDisconnectedFetches();
+  Drain();
+  const std::vector<NodeRef> children =
+      folders[0].targets(scada::id::Organizes);
+  ASSERT_EQ(children.size(), 1u);
+  EXPECT_EQ(children[0].display_name(), u"Child");
+}
+
+// A sign-out while a refresh waits for a new child.
+TEST(NodeRefreshLifetimeTest, ARefreshOutlivingTheServiceDoesNothing) {
+  TestExecutor executor;
+  const auto fetcher = std::make_shared<EditableNodeFetcher>(executor);
+  NiceMock<scada::MockMonitoredItemService> monitored_item_service;
+  scada::ViewEvents* view_events = nullptr;
+  const scada::NodeId folder{1, 7};
+  const scada::NodeId child{2, 7};
+  for (const scada::NodeId& id : {folder, child}) {
+    fetcher->nodes[id] = {.node_id = id, .attributes = {.browse_name = "Node"}};
+  }
+  const auto drain = [&] {
+    for (int i = 0; i < 1000 && executor.GetTaskCount() != 0; ++i)
+      executor.Poll();
+  };
+
+  auto node_service = std::make_unique<NodeServiceImpl>(NodeServiceImplContext{
+      .executor_ = executor,
+      .monitored_item_service_ = monitored_item_service,
+      .node_fetcher_ = fetcher,
+      .view_events_provider_ = [&](scada::ViewEvents& events) {
+        view_events = &events;
+        return std::make_unique<IViewEventsSubscription>();
+      }});
+  node_service->OnChannelOpened();
+  node_service->StartFetch(folder, NodeFetchStatus::NodeAndChildren);
+  drain();
+
+  fetcher->children[folder] = {{scada::id::Organizes, true, child}};
+  view_events->OnModelChanged(
+      {folder, {}, scada::ModelChangeEvent::ReferenceAdded});
+  fetcher->hold_only = child;
+  drain();
+  ASSERT_EQ(fetcher->node_reads[child], 1);
+
+  node_service.reset();
+  drain();
+  fetcher->Release();
+  drain();
+  EXPECT_EQ(executor.GetTaskCount(), 0u);
+  // Nothing of the service is left behind.
+  EXPECT_EQ(fetcher.use_count(), 1);
 }
 
 // A thousand changes of one node in a row cost two reads: the one running, and

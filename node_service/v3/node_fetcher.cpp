@@ -13,6 +13,16 @@ scada::CoStatusOr<scada::ReferenceDescriptions> NodeFetcher::FetchChildren(
   co_return scada::ReferenceDescriptions{};
 }
 
+scada::CoStatusOr<scada::NodeState> NodeFetcher::RefetchNode(
+    scada::NodeState previous) {
+  co_return co_await FetchNode(previous.node_id);
+}
+
+scada::CoStatusOr<scada::ReferenceDescriptions> NodeFetcher::RefetchChildren(
+    scada::NodeId node_id) {
+  co_return co_await FetchChildren(node_id);
+}
+
 scada::CoStatusOr<std::vector<std::optional<scada::Variant>>>
 NodeFetcher::FetchValues(std::vector<scada::NodeId> node_ids) {
   std::vector<std::optional<scada::Variant>> values;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "base/any_executor.h"
+#include "base/async_completion.h"
 #include "events/view_events_subscription.h"
 #include "node_service/node_events.h"
 #include "node_service/node_service.h"
@@ -177,9 +178,14 @@ class NodeServiceImpl : private NodeServiceImplContext,
                   const NodeFetchStatus& requested_status,
                   std::shared_ptr<NodeModelImpl> model);
 
-  // Loads the targets of |references| and their reference types, a bounded
-  // number at once.
-  Awaitable<void> FetchNodeLevel(scada::ReferenceDescriptions references);
+  // Loads those targets of |references|, and of their reference types, that are
+  // not loaded yet, a bounded number at once. Returns once each has been
+  // answered: one whose server is down is left to RetryDisconnectedFetches
+  // rather than waited for, as the caller holds a refresh slot.
+  Awaitable<void> FetchNewNodes(scada::ReferenceDescriptions references);
+
+  // Called when a node's fetch has been answered, whatever the answer.
+  void OnNodeFetchEnded(const scada::NodeId& node_id);
 
   // Reads a resident node again after the server reported a change of it, with
   // its children and property values as far as they are loaded, then notifies
@@ -268,6 +274,8 @@ class NodeServiceImpl : private NodeServiceImplContext,
   // Nodes that changed while their first fetch was in flight. It may have read
   // them before the change.
   std::set<scada::NodeId> refreshes_after_fetch_;
+  // Who waits for a node fetch in flight to be answered; see FetchNewNodes.
+  std::map<scada::NodeId, scada::base::AsyncCompletion> node_fetch_waiters_;
   // Nodes whose refresh found the server down, until RetryDisconnectedFetches.
   std::set<scada::NodeId> disconnected_refreshes_;
 

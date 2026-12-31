@@ -144,5 +144,68 @@ TEST_F(ServiceNodeFetcherTest, FetchChildren_UnknownNode_ReturnsNoChildren) {
   EXPECT_THAT(*result, IsEmpty());
 }
 
+// Reading a node again must not replace what is known with nothing where one
+// browse of several fails: the object tree would lose the whole subtree.
+TEST_F(ServiceNodeFetcherTest, RefetchKeepsWhatCannotBeRead) {
+  const scada::NodeId node_id = address_space_.kTestNode2Id;
+  const auto before = FetchNode(node_id);
+  ASSERT_TRUE(before.ok());
+
+  ON_CALL(address_space_, Browse(testing::_, testing::_))
+      .WillByDefault([](scada::ServiceContext,
+                        std::vector<scada::BrowseDescription> inputs) {
+        return scada::MakeViewResult<scada::BrowseResult>(
+            std::vector<scada::BrowseResult>(
+                inputs.size(),
+                {.status_code = scada::StatusCode::Bad_Timeout}));
+      });
+  EXPECT_CALL(address_space_, Browse(testing::_, testing::_))
+      .Times(testing::AnyNumber());
+  ServiceNodeFetcher failing{ServiceNodeFetcherContext{
+      .view_service_ = address_space_,
+      .attribute_service_ = address_space_.attribute_service_impl,
+      .service_context_ = {}}};
+
+  const auto after = WaitAwaitable(executor_, failing.RefetchNode(*before));
+  ASSERT_TRUE(after.ok());
+  EXPECT_EQ(after->parent_id, before->parent_id);
+  EXPECT_EQ(after->type_definition_id, before->type_definition_id);
+  EXPECT_EQ(after->references, before->references);
+
+  EXPECT_EQ(WaitAwaitable(executor_, failing.RefetchChildren(node_id))
+                .status()
+                .code(),
+            scada::StatusCode::Bad_Timeout);
+}
+
+TEST_F(ServiceNodeFetcherTest, RefetchBringsWhatChangedAndNoDuplicates) {
+  const scada::NodeId node_id = address_space_.kTestNode2Id;
+  auto before = FetchNode(node_id);
+  ASSERT_TRUE(before.ok());
+  scada::NodeState outdated = *before;
+  outdated.attributes.display_name = u"Outdated";
+  outdated.references.push_back({scada::id::Organizes, true, node_id});
+
+  const auto after =
+      WaitAwaitable(executor_, fetcher_.RefetchNode(std::move(outdated)));
+  ASSERT_TRUE(after.ok());
+  EXPECT_EQ(after->attributes.display_name, u"TestNode2DisplayName");
+  EXPECT_EQ(after->references, before->references);
+}
+
+TEST_F(ServiceNodeFetcherTest, FetchValues_ReadsEachOrSaysItCouldNot) {
+  const auto values = WaitAwaitable(
+      executor_,
+      fetcher_.FetchValues(
+          {address_space_.MakeNestedNodeId(address_space_.kTestNode1Id,
+                                           address_space_.kTestProp1Id),
+           scada::NodeId{12345, TestAddressSpace::kNamespaceIndex}}));
+
+  ASSERT_TRUE(values.ok());
+  ASSERT_EQ(values->size(), 2u);
+  EXPECT_EQ((*values)[0], scada::Variant{"TestNode1.TestProp1.Value"});
+  EXPECT_EQ((*values)[1], std::nullopt);
+}
+
 }  // namespace
 }  // namespace v3

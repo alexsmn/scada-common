@@ -27,6 +27,15 @@ class NodeFetcher : private NodeFetcherContext {
   virtual scada::CoStatusOr<scada::ReferenceDescriptions> FetchChildren(
       const scada::NodeId& node_id);
 
+  // Read a node, or its children, again. |previous| is the node as last read;
+  // what cannot be read now stays as it is there, and children that cannot be
+  // read are an error, so that a passing failure does not replace good data
+  // with nothing. These defaults fetch as for the first time.
+  virtual scada::CoStatusOr<scada::NodeState> RefetchNode(
+      scada::NodeState previous);
+  virtual scada::CoStatusOr<scada::ReferenceDescriptions> RefetchChildren(
+      scada::NodeId node_id);
+
   // Reads only the Value of each node: one result per input, empty where the
   // value could not be read. The service reads the properties of a changed node
   // again by it. This default reads each node whole.

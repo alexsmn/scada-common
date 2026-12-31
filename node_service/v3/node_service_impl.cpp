@@ -14,16 +14,6 @@
 
 namespace v3 {
 
-// How many of a level's node fetches may be in flight at once.
-//
-// v3 bounds nothing on its own -- NodeServiceImpl::SpawnFetch starts a
-// coroutine per node and caps neither the count nor the queue -- so publishing
-// a whole level at once would put one in-flight request per child on a single
-// session, and a wide folder is thousands of children. The window keeps the
-// depth bounded while collapsing the level's cost from ~2N sequential round
-// trips to ceil(distinct/kChildFetchWindow) of them.
-constexpr size_t kChildFetchWindow = 16;
-
 // How many changed nodes are read again at once: an import or a mass edit
 // reports thousands of changes in a row.
 constexpr size_t kRefreshWindow = 16;
@@ -57,7 +47,12 @@ NodeServiceImpl::NodeServiceImpl(NodeServiceImplContext&& context)
                                      *this,
                                      view_events_provider_)} {}
 
-NodeServiceImpl::~NodeServiceImpl() {}
+NodeServiceImpl::~NodeServiceImpl() {
+  // The waiters resume later, find the service gone and end. A gate that is
+  // never settled would keep them, and the models they hold, for good.
+  for (const auto& [node_id, ended] : node_fetch_waiters_)
+    ended.Complete();
+}
 
 std::shared_ptr<NodeModelImpl> NodeServiceImpl::GetNodeModelForRead(
     const scada::NodeId& node_id) {
@@ -377,8 +372,10 @@ void NodeServiceImpl::SpawnFetch(const scada::NodeId& node_id,
               node_fetch_in_flight_.erase(node_id);
               // The pin keeps the requesting model resident for the duration of
               // the fetch; if it is gone anyway, nobody is interested.
-              if (!pin)
+              if (!pin) {
+                OnNodeFetchEnded(node_id);
                 co_return;
+              }
               if (node_state.ok()) {
                 ProcessFetchedNodes({std::move(*node_state)});
               } else if (node_state.status().code() ==
@@ -391,7 +388,7 @@ void NodeServiceImpl::SpawnFetch(const scada::NodeId& node_id,
               } else {
                 ProcessFetchErrors({{node_id, node_state.status()}});
               }
-              OnFetchSettled(node_id);
+              OnNodeFetchEnded(node_id);
             });
   }
   if (Includes(requested_status, NodeFetchStatus::ChildrenOnly) &&
@@ -438,49 +435,10 @@ void NodeServiceImpl::ChildrenFetchSettled(const scada::NodeId& node_id) {
   OnFetchSettled(node_id);
 }
 
-Awaitable<void> NodeServiceImpl::FetchNodeLevel(
-    scada::ReferenceDescriptions references) {
-  // Issued in windows rather than one node at a time. Each fetch here
-  // is independent of every other -- a child's attributes do not
-  // depend on its sibling's, nor on its own reference type's -- so the
-  // serial form was pure latency: a folder of N children cost ~2N
-  // *sequential* round trips, and since ChildrenOnly is set only after
-  // this loop, nothing above could render for the whole of it.
-  //
-  // StartFetch is what makes this small as well as fast. It is
-  // idempotent per node (NodeServiceImpl::SpawnFetch dedupes on an
-  // in-flight set), and Fetch() on an already-started node registers a
-  // callback instead of issuing a second request -- see the
-  // Includes() branch of NodeModelImpl::StartFetch -- so the second pass of each window joins
-  // work already running rather than starting it again. That is also
-  // why the two passes must not be fused: fusing them is the serial
-  // form again.
-  //
-  // Distinct ids only. Reference types repeat across nearly every
-  // child, so a raw list is ~2N entries for ~N+2 distinct nodes and
-  // would spend most of the window re-joining the same Organizes.
-  std::vector<scada::NodeId> level;
-  level.reserve(references.size() + 2);
-  {
-    std::set<scada::NodeId> seen;
-    for (const auto& ref : references) {
-      for (const scada::NodeId& id :
-           {ref.node_id, ref.reference_type_id}) {
-        if (seen.insert(id).second)
-          level.push_back(id);
-      }
-    }
-  }
-
-  for (size_t begin = 0; begin < level.size();
-       begin += kChildFetchWindow) {
-    const size_t end = std::min(begin + kChildFetchWindow, level.size());
-    for (size_t i = begin; i < end; ++i)
-      GetNode(level[i]).StartFetch(NodeFetchStatus::NodeOnly);
-    for (size_t i = begin; i < end; ++i) {
-      co_await GetNode(level[i]).Fetch(NodeFetchStatus::NodeOnly);
-    }
-  }
+void NodeServiceImpl::OnNodeFetchEnded(const scada::NodeId& node_id) {
+  if (auto waiting = node_fetch_waiters_.extract(node_id))
+    waiting.mapped().Complete();
+  OnFetchSettled(node_id);
 }
 
 void NodeServiceImpl::OnFetchSettled(const scada::NodeId& node_id) {
@@ -489,10 +447,12 @@ void NodeServiceImpl::OnFetchSettled(const scada::NodeId& node_id) {
 }
 
 void NodeServiceImpl::RequestRefresh(const scada::NodeId& node_id) {
+  // What is being loaded may have been read before the change, so it is read
+  // once more afterwards. What is loaded already does not wait for it: the
+  // children of a node can wait for a server that is down.
   if (node_fetch_in_flight_.contains(node_id) ||
       children_fetch_in_flight_.contains(node_id)) {
     refreshes_after_fetch_.insert(node_id);
-    return;
   }
 
   const std::shared_ptr<NodeModelImpl> model = FindNodeModel(node_id);
@@ -553,21 +513,56 @@ void NodeServiceImpl::OnRefreshFinished(const scada::NodeId& node_id) {
   StartQueuedRefreshes();
 }
 
+Awaitable<void> NodeServiceImpl::FetchNewNodes(
+    scada::ReferenceDescriptions references) {
+  const std::weak_ptr<bool> alive = alive_;
+
+  std::vector<scada::NodeId> node_ids;
+  std::set<scada::NodeId> seen;
+  for (const auto& ref : references) {
+    for (const scada::NodeId& id : {ref.node_id, ref.reference_type_id}) {
+      if (!seen.insert(id).second)
+        continue;
+      const std::shared_ptr<NodeModelImpl> model = FindNodeModel(id);
+      if (!model ||
+          !Includes(model->GetFetchStatus(), NodeFetchStatus::NodeOnly)) {
+        node_ids.push_back(id);
+      }
+    }
+  }
+
+  for (size_t begin = 0; begin < node_ids.size(); begin += kRefreshWindow) {
+    const size_t end = std::min(begin + kRefreshWindow, node_ids.size());
+    for (size_t i = begin; i < end; ++i)
+      StartFetch(node_ids[i], NodeFetchStatus::NodeOnly);
+    for (size_t i = begin; i < end; ++i) {
+      if (!node_fetch_in_flight_.contains(node_ids[i]))
+        continue;
+      const scada::base::AsyncCompletion ended =
+          node_fetch_waiters_.try_emplace(node_ids[i], executor_).first->second;
+      co_await ended.Wait();
+      if (alive.expired())
+        co_return;
+    }
+  }
+}
+
 Awaitable<void> NodeServiceImpl::RefreshNode(
     std::shared_ptr<NodeModelImpl> model) {
   const std::weak_ptr<bool> alive = alive_;
   const std::shared_ptr<NodeFetcher> fetcher = node_fetcher_;
   const scada::NodeId node_id = model->node_id();
 
-  // A read that fails leaves the state as it was: old, but of a node known to
-  // be there. One that is gone is reported by its own event.
+  // What cannot be read stays as it was: old, but of a node known to be there.
+  // One that is gone is reported by its own event.
   const auto on_error = [&](const scada::Status& status) {
     if (status.code() == scada::StatusCode::Bad_Disconnected)
       disconnected_refreshes_.insert(node_id);
   };
 
-  auto node_state = co_await fetcher->FetchNode(node_id);
-  if (alive.expired())
+  auto node_state = co_await fetcher->RefetchNode(model->node_state());
+  // It may also have been deleted meanwhile, here and below.
+  if (alive.expired() || !IsRefreshable(*model))
     co_return;
   if (!node_state.ok()) {
     on_error(node_state.status());
@@ -576,43 +571,47 @@ Awaitable<void> NodeServiceImpl::RefreshNode(
 
   std::optional<scada::ReferenceDescriptions> children;
   if (Includes(model->GetFetchStatus(), NodeFetchStatus::ChildrenOnly)) {
-    auto references = co_await fetcher->FetchChildren(node_id);
+    auto references = co_await fetcher->RefetchChildren(node_id);
     if (alive.expired())
       co_return;
-    if (!references.ok()) {
+    if (references.ok()) {
+      children = std::move(*references);
+      // Whoever is told of a new child can read it.
+      co_await FetchNewNodes(*children);
+      if (alive.expired())
+        co_return;
+    } else {
       on_error(references.status());
-      co_return;
     }
-    children = std::move(*references);
-    // Whoever is told of a new child can read it.
-    co_await FetchNodeLevel(*children);
-    if (alive.expired())
-      co_return;
   }
 
   // A change of a property is reported for the node that has it.
+  struct Property {
+    std::shared_ptr<NodeModelImpl> model;
+    int state_version = 0;
+  };
   std::vector<scada::NodeId> property_ids;
-  std::vector<std::shared_ptr<NodeModelImpl>> properties;
+  std::vector<Property> properties;
   for (scada::NodeId& property_id : model->GetPropertyIds()) {
     std::shared_ptr<NodeModelImpl> property = FindNodeModel(property_id);
     if (property && IsRefreshable(*property)) {
-      properties.push_back(std::move(property));
+      const int state_version = property->state_version();
+      properties.push_back({std::move(property), state_version});
       property_ids.push_back(std::move(property_id));
     }
   }
   std::vector<std::optional<scada::Variant>> values;
   if (!property_ids.empty()) {
-    auto fetched_values = co_await fetcher->FetchValues(std::move(property_ids));
+    auto fetched_values =
+        co_await fetcher->FetchValues(std::move(property_ids));
     if (alive.expired())
       co_return;
-    if (!fetched_values.ok()) {
+    if (fetched_values.ok())
+      values = std::move(*fetched_values);
+    else
       on_error(fetched_values.status());
-      co_return;
-    }
-    values = std::move(*fetched_values);
   }
 
-  // Deleted meanwhile.
   if (!IsRefreshable(*model))
     co_return;
 
@@ -622,10 +621,15 @@ Awaitable<void> NodeServiceImpl::RefreshNode(
   std::vector<std::shared_ptr<NodeModelImpl>> refreshed;
   bool properties_changed = false;
   for (size_t i = 0; i < std::min(values.size(), properties.size()); ++i) {
-    if (!values[i])
+    Property& property = properties[i];
+    // Unread, deleted, or read again on its own since: that value is newer.
+    if (!values[i] || !IsRefreshable(*property.model) ||
+        property.model->state_version() != property.state_version) {
       continue;
-    properties_changed |= properties[i]->OnValueRefreshed(std::move(*values[i]));
-    refreshed.push_back(std::move(properties[i]));
+    }
+    properties_changed |=
+        property.model->OnValueRefreshed(std::move(*values[i]));
+    refreshed.push_back(std::move(property.model));
   }
   if (properties_changed)
     model->OnPropertiesRefreshed();
@@ -691,6 +695,9 @@ void NodeServiceImpl::OnChannelOpened() {
 
   for (auto& [node_id, pending] : pending_fetch_nodes)
     SpawnFetch(node_id, pending.status, std::move(pending.model));
+
+  // What failed as the connection went.
+  RetryDisconnectedFetches();
 }
 
 void NodeServiceImpl::RetryDisconnectedFetches() {

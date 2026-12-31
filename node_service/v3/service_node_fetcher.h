@@ -37,8 +37,23 @@ class ServiceNodeFetcher : private ServiceNodeFetcherContext,
       const scada::NodeId& node_id) override;
   scada::CoStatusOr<scada::ReferenceDescriptions> FetchChildren(
       const scada::NodeId& node_id) override;
+  scada::CoStatusOr<scada::NodeState> RefetchNode(
+      scada::NodeState previous) override;
+  scada::CoStatusOr<scada::ReferenceDescriptions> RefetchChildren(
+      scada::NodeId node_id) override;
   scada::CoStatusOr<std::vector<std::optional<scada::Variant>>> FetchValues(
       std::vector<scada::NodeId> node_ids) override;
+
+ private:
+  // Reads over |node_state|, which keeps what could not be read.
+  scada::CoStatusOr<scada::NodeState> ReadNode(scada::NodeState node_state);
+
+  // The children, and the status of the browse of this one node.
+  struct Children {
+    scada::ReferenceDescriptions references;
+    scada::StatusCode status_code = scada::StatusCode::Good;
+  };
+  scada::CoStatusOr<Children> BrowseChildren(scada::NodeId node_id);
 };
 
 }  // namespace v3
