@@ -472,20 +472,7 @@ void NodeServiceImpl::Park(const std::shared_ptr<NodeModelImpl>& model,
     // later has it sent again. The server may be one behind a proxy, of whose
     // return nobody here is told.
     model->OnFetchError(part, std::move(status));
-  } else {
-    model->OnParked();
   }
-}
-
-bool NodeServiceImpl::IsParked(const scada::NodeId& node_id,
-                               NodeFetchStatus part) const {
-  for (const auto* fetches :
-       {&disconnected_fetch_nodes_, &pending_fetch_nodes_}) {
-    const auto i = fetches->find(node_id);
-    if (i != fetches->end() && Includes(i->second.status, part))
-      return true;
-  }
-  return false;
 }
 
 void NodeServiceImpl::RetryParked(const scada::NodeId& node_id) {

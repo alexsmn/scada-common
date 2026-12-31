@@ -373,6 +373,8 @@ class FailingNodeFetcher final : public NodeFetcher {
       const scada::NodeId& node_id) override {
     if (node_id == failing_id)
       ++node_reads;
+    if (node_id == disconnected_id)
+      co_return scada::StatusCode::Bad_Disconnected;
     if (node_id == failing_id && node_status.bad())
       co_return node_status;
     scada::StatusOr<scada::NodeState> state = co_await up_.FetchNode(node_id);
@@ -396,6 +398,8 @@ class FailingNodeFetcher final : public NodeFetcher {
   }
 
   scada::NodeId failing_id;
+  // A node of a server that is down.
+  scada::NodeId disconnected_id;
   scada::Status node_status{scada::StatusCode::Good};
   scada::Status children_status{scada::StatusCode::Good};
   int node_reads = 0;
@@ -641,6 +645,19 @@ TEST_F(V3NodeServiceRereadTest, AFailedNodeAnswersForItsWaitingChildren) {
   fetcher_->children_status = scada::StatusCode::Bad_Disconnected;
   EXPECT_EQ(FetchNodeAndChildren().code(),
             scada::StatusCode::Bad_UserAccessDenied);
+}
+
+// The children are known, but one of them is of a server that is down.
+TEST_F(V3NodeServiceRereadTest, AFailedNodeDoesNotWaitForAChildOfAnother) {
+  fetcher_->disconnected_id = address_space_->kTestNode4Id;
+  fetcher_->failing_id = address_space_->kTestNode3Id;
+  fetcher_->node_status = scada::StatusCode::Bad_Timeout;
+  scada::Status status = scada::StatusCode::Uncertain;
+  CoSpawn(executor_, [this, &status]() -> Awaitable<void> {
+    status = co_await FetchChildrenStatus(node_service_->GetNode(Id()));
+  });
+  Drain(executor_);
+  EXPECT_EQ(status.code(), scada::StatusCode::Bad_Timeout);
 }
 
 // A second server is not connected yet, and the views fill in once it is.

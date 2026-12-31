@@ -221,9 +221,6 @@ class NodeServiceImpl : private NodeServiceImplContext,
   void Park(const std::shared_ptr<NodeModelImpl>& model,
             NodeFetchStatus part,
             scada::Status status);
-  // Whether the read of `part` waits for a connection, its server's or the
-  // client's own.
-  bool IsParked(const scada::NodeId& node_id, NodeFetchStatus part) const;
   // Reads now what Park() keeps of the node.
   void RetryParked(const scada::NodeId& node_id);
   // Forgets that `part` of the node is to be read on a reconnect: it is read.

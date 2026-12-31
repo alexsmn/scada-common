@@ -106,9 +106,6 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   // Reads the failed parts again without a pause: the server is back.
   void RereadOnReconnect();
 
-  // Told by the service that a read of the node waits for a reconnect.
-  void OnParked();
-
   bool deleted() const { return deleted_; }
 
   // How many times the node was deleted. What was read before the last of them
@@ -188,7 +185,7 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
 
   // Whether a request for `requested_status` has its answer: every part of it
   // is read or has failed, and is not being read again. A node that failed
-  // answers for its children too while they wait for a connection.
+  // answers for its children too.
   bool IsAnswered(NodeFetchStatus requested_status) const;
 
   // Completes every queued request that is answered now.
