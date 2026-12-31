@@ -386,7 +386,8 @@ void NodeServiceImpl::SpawnFetch(const scada::NodeId& node_id,
                 parked.status |= NodeFetchStatus::NodeOnly;
                 parked.model = std::move(pin);
               } else {
-                ProcessFetchErrors({{node_id, node_state.status()}});
+                ProcessFetchError(node_id, NodeFetchStatus::NodeOnly,
+                                  node_state.status());
               }
               OnNodeFetchEnded(node_id);
             });
@@ -423,8 +424,10 @@ void NodeServiceImpl::SpawnFetch(const scada::NodeId& node_id,
                 parked.status |= NodeFetchStatus::ChildrenOnly;
                 parked.model = std::move(pin);
               } else {
-                ProcessFetchErrors({{node_id, references.status()}});
+                // First, so that whoever is told of the failure can ask again.
                 ChildrenFetchSettled(node_id);
+                ProcessFetchError(node_id, NodeFetchStatus::ChildrenOnly,
+                                  references.status());
               }
             });
   }
@@ -663,13 +666,13 @@ void NodeServiceImpl::ProcessFetchedNodes(
   }
 }
 
-void NodeServiceImpl::ProcessFetchErrors(NodeFetchStatuses&& errors) {
-  for (auto& [node_id, status] : errors) {
-    // Only resident models can have requested a fetch; never create a model
-    // just to record an error for it.
-    if (auto model = FindNodeModel(node_id))
-      model->OnFetchError(std::move(status));
-  }
+void NodeServiceImpl::ProcessFetchError(const scada::NodeId& node_id,
+                                        NodeFetchStatus part,
+                                        scada::Status status) {
+  // Only resident models can have requested a fetch; never create a model
+  // just to record an error for it.
+  if (auto model = FindNodeModel(node_id))
+    model->OnFetchError(part, std::move(status));
 }
 
 void NodeServiceImpl::ProcessFetchedChildren(

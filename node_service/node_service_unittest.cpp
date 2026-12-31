@@ -7,6 +7,7 @@
 #include "address_space/test/test_matchers.h"
 #include "base/test/awaitable_test.h"
 #include "base/test/test_executor.h"
+#include "node_service/node_awaitable.h"
 #include "node_service/test/recording_node_observer.h"
 #include "node_service/v3/node_fetcher.h"
 #include "scada/attribute_service.h"
@@ -16,7 +17,9 @@
 
 #include <gmock/gmock.h>
 
+#include <chrono>
 #include <cstring>
+#include <optional>
 #include <unordered_map>
 
 #include "base/debug_util.h"
@@ -261,7 +264,7 @@ TEST(V3NodeServiceScadaNodeTest, UsesContextClientServices) {
 // coroutine must then touch nothing of the service. The storage is scribbled
 // over after destruction so that touching it fails here rather than by luck;
 // the client's foreign display E2E crashed exactly so in
-// NodeServiceImpl::ProcessFetchErrors before the fix.
+// NodeServiceImpl::ProcessFetchError before the fix.
 namespace v3 {
 
 // A server that is down until told otherwise: every fetch answers
@@ -354,6 +357,226 @@ TEST(V3NodeServiceRetryTest, AMissingNodeStillFails) {
     executor.Poll();
   EXPECT_TRUE(node.fetched());
   EXPECT_FALSE(node.status());
+}
+
+namespace v3 {
+
+// Answers `node_status` and `children_status` while they are bad, and counts
+// what it is asked for.
+class FailingNodeFetcher final : public NodeFetcher {
+ public:
+  explicit FailingNodeFetcher(TestAddressSpace& address_space)
+      : up_{address_space} {}
+
+  scada::CoStatusOr<scada::NodeState> FetchNode(
+      const scada::NodeId& node_id) override {
+    if (node_id == failing_id)
+      ++node_reads;
+    if (node_id == failing_id && node_status.bad())
+      co_return node_status;
+    co_return co_await up_.FetchNode(node_id);
+  }
+
+  scada::CoStatusOr<scada::ReferenceDescriptions> FetchChildren(
+      const scada::NodeId& node_id) override {
+    if (node_id == failing_id)
+      ++children_reads;
+    if (node_id == failing_id && children_status.bad())
+      co_return children_status;
+    co_return co_await up_.FetchChildren(node_id);
+  }
+
+  scada::NodeId failing_id;
+  scada::Status node_status{scada::StatusCode::Good};
+  scada::Status children_status{scada::StatusCode::Good};
+  int node_reads = 0;
+  int children_reads = 0;
+
+ private:
+  TestNodeFetcher up_;
+};
+
+}  // namespace v3
+
+// A node whose read fails, and what comes of it when it is asked for again.
+class V3NodeServiceRereadTest : public Test {
+ protected:
+  V3NodeServiceRereadTest() {
+    fetcher_->failing_id = address_space_->kTestNode1Id;
+    MakeService(std::chrono::milliseconds{0});
+  }
+
+  void MakeService(std::chrono::milliseconds pause) {
+    node_service_.emplace(v3::NodeServiceImplContext{
+        .executor_ = executor_,
+        .monitored_item_service_ = monitored_item_service_,
+        .node_fetcher_ = fetcher_,
+        .view_events_provider_ =
+            [](scada::ViewEvents&) {
+              return std::make_unique<IViewEventsSubscription>();
+            },
+        .reread_pause_ = pause});
+    node_service_->OnChannelOpened();
+    Drain(executor_);
+  }
+
+  scada::Status FetchNode() {
+    return WaitAwaitable(executor_,
+                         FetchNodeStatus(node_service_->GetNode(Id())));
+  }
+
+  scada::Status FetchNodeAndChildren() {
+    return WaitAwaitable(executor_,
+                         FetchChildrenStatus(node_service_->GetNode(Id())));
+  }
+
+  const scada::NodeId& Id() const { return fetcher_->failing_id; }
+
+  TestExecutor executor_;
+  const std::shared_ptr<TestAddressSpace> address_space_ =
+      std::make_shared<TestAddressSpace>();
+  NiceMock<scada::MockMonitoredItemService> monitored_item_service_;
+  const std::shared_ptr<v3::FailingNodeFetcher> fetcher_ =
+      std::make_shared<v3::FailingNodeFetcher>(*address_space_);
+  std::optional<v3::NodeServiceImpl> node_service_;
+};
+
+// One timeout used to stand until the operator signed in again (1322).
+TEST_F(V3NodeServiceRereadTest, ANodeThatTimedOutIsReadAgain) {
+  fetcher_->node_status = scada::StatusCode::Bad_Timeout;
+  EXPECT_EQ(FetchNode().code(), scada::StatusCode::Bad_Timeout);
+
+  fetcher_->node_status = scada::StatusCode::Good;
+  EXPECT_TRUE(FetchNode());
+  EXPECT_FALSE(node_service_->GetNode(Id()).browse_name().empty());
+}
+
+TEST_F(V3NodeServiceRereadTest, ChildrenThatTimedOutAreReadAgain) {
+  fetcher_->children_status = scada::StatusCode::Bad_Timeout;
+  EXPECT_EQ(FetchNodeAndChildren().code(), scada::StatusCode::Bad_Timeout);
+
+  fetcher_->children_status = scada::StatusCode::Good;
+  EXPECT_TRUE(FetchNodeAndChildren());
+  EXPECT_FALSE(node_service_->GetNode(Id())
+                   .targets(scada::id::HierarchicalReferences)
+                   .empty());
+}
+
+// A failed node was taken for one read whole, children and all.
+TEST_F(V3NodeServiceRereadTest, ANodeReadAgainDoesNotClaimItsChildren) {
+  fetcher_->node_status = scada::StatusCode::Bad_Timeout;
+  EXPECT_FALSE(FetchNode());
+
+  fetcher_->node_status = scada::StatusCode::Good;
+  EXPECT_TRUE(FetchNode());
+  EXPECT_FALSE(node_service_->GetNode(Id()).children_fetched());
+  EXPECT_TRUE(FetchNodeAndChildren());
+  EXPECT_FALSE(node_service_->GetNode(Id())
+                   .targets(scada::id::HierarchicalReferences)
+                   .empty());
+}
+
+// The rest of the client reads synchronously what it has seen fetched, and
+// checks that it is: the old answer stands until there is another.
+TEST_F(V3NodeServiceRereadTest, ANodeStaysFetchedWhileItIsReadAgain) {
+  fetcher_->node_status = scada::StatusCode::Bad_Timeout;
+  EXPECT_FALSE(FetchNode());
+
+  const NodeRef node = node_service_->GetNode(Id());
+  EXPECT_NE(executor_.GetTaskCount(), 0u);
+  EXPECT_TRUE(node.fetched());
+  EXPECT_EQ(node.status().code(), scada::StatusCode::Bad_Timeout);
+}
+
+// A view that shows the failed node hears that it is there.
+TEST_F(V3NodeServiceRereadTest, ObserversHearOfANodeReadAgain) {
+  fetcher_->node_status = scada::StatusCode::Bad_Timeout;
+  EXPECT_FALSE(FetchNode());
+
+  int fetched = 0;
+  int changed = 0;
+  const boost::signals2::scoped_connection fetched_connection =
+      node_service_->SubscribeNodeFetched(
+          Id(), [&fetched](const NodeFetchedEvent&) { ++fetched; });
+  const boost::signals2::scoped_connection changed_connection =
+      node_service_->SubscribeNodeSemanticChanged(
+          Id(), [&changed](const scada::NodeId&) { ++changed; });
+  // Failing the same way again is no news, or a view that asks at every change
+  // would ask without end.
+  EXPECT_FALSE(FetchNode());
+  EXPECT_EQ(fetched, 0);
+  EXPECT_EQ(changed, 0);
+
+  fetcher_->node_status = scada::StatusCode::Good;
+  // It is enough to show the node.
+  node_service_->GetNode(Id());
+  Drain(executor_);
+  EXPECT_EQ(fetched, 1);
+  EXPECT_EQ(changed, 1);
+}
+
+// What is shown is asked for at every repaint.
+TEST_F(V3NodeServiceRereadTest, ANodeIsNotReadAgainBeforeThePauseIsOver) {
+  MakeService(std::chrono::hours{1});
+  fetcher_->node_status = scada::StatusCode::Bad_Timeout;
+  for (int i = 0; i < 5; ++i)
+    EXPECT_EQ(FetchNode().code(), scada::StatusCode::Bad_Timeout);
+  EXPECT_EQ(fetcher_->node_reads, 1);
+}
+
+// Refused and missing are answers, and asking again brings the same.
+TEST_F(V3NodeServiceRereadTest, AnAnswerIsNotAskedForAgain) {
+  for (const scada::StatusCode code : {scada::StatusCode::Bad_UserAccessDenied,
+                                       scada::StatusCode::Bad_WrongNodeId}) {
+    MakeService(std::chrono::milliseconds{0});
+    fetcher_->node_status = code;
+    fetcher_->node_reads = 0;
+    EXPECT_EQ(FetchNode().code(), code);
+    EXPECT_EQ(FetchNode().code(), code);
+    EXPECT_EQ(fetcher_->node_reads, 1);
+  }
+}
+
+// The children of a refused node are read again without it seeming unread.
+TEST_F(V3NodeServiceRereadTest, ARefusedNodeStaysRefusedAsItsChildrenLoad) {
+  fetcher_->node_status = scada::StatusCode::Bad_UserAccessDenied;
+  fetcher_->children_status = scada::StatusCode::Bad_Timeout;
+  EXPECT_FALSE(FetchNodeAndChildren());
+
+  fetcher_->children_status = scada::StatusCode::Good;
+  EXPECT_EQ(FetchNodeAndChildren().code(),
+            scada::StatusCode::Bad_UserAccessDenied);
+  EXPECT_TRUE(node_service_->GetNode(Id()).fetched());
+}
+
+// The server goes away before the node is read again: it is waited for, and
+// read when it is back.
+TEST_F(V3NodeServiceRereadTest, ANodeReadAgainWaitsForItsServer) {
+  fetcher_->node_status = scada::StatusCode::Bad_Timeout;
+  EXPECT_FALSE(FetchNode());
+
+  fetcher_->node_status = scada::StatusCode::Bad_Disconnected;
+  const NodeRef node = node_service_->GetNode(Id());
+  Drain(executor_);
+  EXPECT_TRUE(node.fetched());
+  EXPECT_FALSE(node.status());
+
+  fetcher_->node_status = scada::StatusCode::Good;
+  node_service_->RetryDisconnectedFetches();
+  Drain(executor_);
+  EXPECT_TRUE(node.status());
+}
+
+// Both parts can fail on their own, and the node is good with neither missing.
+TEST_F(V3NodeServiceRereadTest, BothPartsAreReadAgain) {
+  fetcher_->node_status = scada::StatusCode::Bad_Timeout;
+  fetcher_->children_status = scada::StatusCode::Bad_Timeout;
+  EXPECT_FALSE(FetchNodeAndChildren());
+
+  fetcher_->node_status = scada::StatusCode::Good;
+  EXPECT_FALSE(FetchNodeAndChildren());
+  fetcher_->children_status = scada::StatusCode::Good;
+  EXPECT_TRUE(FetchNodeAndChildren());
 }
 
 TEST(V3NodeServiceLifetimeTest, AFetchCompletingAfterDestructionDoesNothing) {

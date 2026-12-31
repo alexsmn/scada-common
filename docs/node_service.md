@@ -1,9 +1,9 @@
 # NodeService Design
 
 Status: Living reference
-Last verified against code: 2026-12-30 ("A changed node is read again" and the
-neighbor bullet under the snapshot section only; the rest was verified in part
-between 2026-08-31 and 2026-12-20, or not at all)
+Last verified against code: 2026-12-31 ("A failed read is made again" only; "A
+changed node is read again" and the neighbor bullet under the snapshot section on
+the day before, the rest in part or not at all)
 
 `common/node_service/` provides the client-side facade over the OPC UA
 address space: consumers browse, read, and observe nodes through it without
@@ -197,6 +197,34 @@ reports it.
 A format an item names (`HasAnalogFormat`, `HasTsFormat`) is a node of its own,
 so `TimedDataImpl` watches it beside the item and has the value shown anew when
 either changes.
+
+## A failed read is made again
+
+A read that failed counts as fetched, with a bad status and in full
+(`NodeFetchStatus::Max`), or whoever waits for it would wait for good. Until
+2026-12-31 that was final: after one `Bad_Timeout` nothing was sent for the node
+again until it was evicted or the operator signed in anew, and its children were
+taken for read although nobody had asked for them (backlog 1322). Now
+`NodeModelImpl::StartReread` reads the failed parts again:
+
+- Whoever asks for the node starts it, a repaint as well as `Fetch()`, no sooner
+  than `NodeServiceImplContext::reread_pause_` (five seconds) after the failure.
+  Views ask at every change, so without the pause a failure would call for the
+  next read at once.
+- `Bad_UserAccessDenied` and `Bad_WrongNodeId` are answers and are not asked for
+  again. `Bad_Disconnected` waits for `RetryDisconnectedFetches`, as at a first
+  read.
+- **The node stays fetched, with the old status, until the new answer.** Callers
+  check that a node they have seen fetched is (`PropertyService`,
+  `ObjectTreeModel`), so it must not turn unread under them. `Fetch()` resumes
+  with the new answer; `FetchNodeStatus` and `FetchChildrenStatus` call it for a
+  node with a bad status too.
+- Another failure is not reported to the observers, a success is reported as a
+  first read, and only what was really read counts as fetched then.
+
+`ServiceNodeFetcher::FetchChildren` passes a `Bad_Timeout` or `Bad_Disconnected`
+of the one browse on as a failure. It used to take it for a node without
+children, which nothing would correct.
 
 ## Testing
 

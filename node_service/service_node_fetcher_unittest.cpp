@@ -181,6 +181,11 @@ TEST_F(ServiceNodeFetcherTest, RefetchKeepsWhatCannotBeRead) {
                 .status()
                 .code(),
             scada::StatusCode::Bad_Timeout);
+  // Nor is a node without children where they were not reached.
+  EXPECT_EQ(WaitAwaitable(executor_, failing.FetchChildren(node_id))
+                .status()
+                .code(),
+            scada::StatusCode::Bad_Timeout);
 }
 
 TEST_F(ServiceNodeFetcherTest, RefetchBringsWhatChangedAndNoDuplicates) {

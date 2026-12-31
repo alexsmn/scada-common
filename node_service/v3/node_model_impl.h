@@ -7,6 +7,7 @@
 #include "node_service/node_fetch_status.h"
 #include "node_service/node_ref.h"
 
+#include <chrono>
 #include <functional>
 #include <map>
 #include <memory>
@@ -91,7 +92,8 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   // The properties known to be under this node.
   std::vector<scada::NodeId> GetPropertyIds() const;
 
-  void OnFetchError(scada::Status&& status);
+  // `part`, one of the two a node is read in, could not be read.
+  void OnFetchError(NodeFetchStatus part, scada::Status&& status);
   void OnChildrenFetched(scada::ReferenceDescriptions&& references);
 
   // --- Fetch state ---------------------------------------------------------
@@ -102,6 +104,13 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   // Requests that the node be loaded at least to |requested_status|. Fetch()
   // resumes once the status covers the request; StartFetch() is the
   // fire-and-forget form.
+  //
+  // What failed counts as fetched, with a bad status, or whoever waits for it
+  // would wait for good. A failure that may pass, as a timeout does, is not
+  // for good: whoever asks for the node, by either form, has it read again
+  // once the service's reread pause is over. Until that is answered the old
+  // state stands, since callers rely on a fetched node staying so; Fetch()
+  // resumes with the new one.
   Awaitable<void> Fetch(const NodeFetchStatus& requested_status);
   void StartFetch(const NodeFetchStatus& requested_status);
 
@@ -115,8 +124,7 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   NodeRef GetDataType() const;
   NodeRef GetAggregate(const scada::NodeId& aggregate_declaration_id) const;
   NodeRef GetChild(const scada::QualifiedName& child_name) const;
-  NodeRef GetTarget(const scada::NodeId& reference_type_id,
-                    bool forward) const;
+  NodeRef GetTarget(const scada::NodeId& reference_type_id, bool forward) const;
   std::vector<NodeRef> GetTargets(const scada::NodeId& reference_type_id,
                                   bool forward) const;
   NodeRef::Reference GetReference(const scada::NodeId& reference_type_id,
@@ -140,7 +148,18 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   void SetFetchStatus(const scada::Status& status,
                       const NodeFetchStatus& fetch_status);
 
-  // Completes every queued request that |fetch_status_| now covers.
+  // Records that `part` is read, which ends a failure of it.
+  void SetLoaded(NodeFetchStatus part);
+
+  // Reads the failed parts again, and those of `requested_status` that the
+  // failure passed for fetched, if it is time to.
+  void StartReread(NodeFetchStatus requested_status);
+
+  // Whether a request for `requested_status` has its answer: it is covered, and
+  // not by a failed part that is being read again.
+  bool IsAnswered(NodeFetchStatus requested_status) const;
+
+  // Completes every queued request that is answered now.
   void NotifyCallbacks();
 
   NodeRef GetAggregateDeclaration(
@@ -193,7 +212,16 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   // second, deeper request while a fetch is in flight is not lost.
   NodeFetchStatus fetching_status_{};
 
-  // Requests waiting for `fetch_status_` to cover them.
+  // The parts really read. |fetch_status_| has more once a read failed.
+  NodeFetchStatus loaded_status_{};
+  // The parts whose last read failed in a way that may pass.
+  NodeFetchStatus failed_status_{};
+  // The parts being read again after a failure.
+  NodeFetchStatus rereading_status_{};
+  // When the failed parts may be read again.
+  std::chrono::steady_clock::time_point reread_time_;
+
+  // Requests waiting for their answer.
   std::vector<std::pair<NodeFetchStatus, FetchCallback>> fetch_callbacks_;
 
   // Non-zero while a fetch batch is applying results: notifications are held

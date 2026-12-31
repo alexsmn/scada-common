@@ -81,7 +81,8 @@ Awaitable<void> FetchNode(const NodeRef& node) {
 }
 
 scada::CoStatus FetchNodeStatus(const NodeRef& node) {
-  if (!node.fetched()) {
+  // One that failed may be read again.
+  if (!node.fetched() || !node.status()) {
     co_await node.Fetch(NodeFetchStatus::NodeOnly);
   }
   co_return node.status();
@@ -92,7 +93,7 @@ Awaitable<void> FetchChildren(const NodeRef& node) {
 }
 
 scada::CoStatus FetchChildrenStatus(const NodeRef& node) {
-  if (!node.children_fetched()) {
+  if (!node.children_fetched() || !node.status()) {
     // A failed remote fetch is reported via node.status(); it must not panic.
     co_await node.Fetch(NodeFetchStatus::NodeAndChildren);
   }

@@ -9,6 +9,7 @@
 #include "scada/client.h"
 #include "scada/view_service.h"
 
+#include <chrono>
 #include <deque>
 #include <list>
 #include <map>
@@ -21,9 +22,6 @@ struct ModelChangeEvent;
 }  // namespace scada
 
 namespace v3 {
-
-// Per-node fetch failures, reported to the node's subscribers.
-using NodeFetchStatuses = std::vector<std::pair<scada::NodeId, scada::Status>>;
 
 class NodeFetcher;
 class NodeModelImpl;
@@ -51,6 +49,10 @@ struct NodeServiceImplContext {
   // above any realistic multi-window working set; models are small, so the
   // cost of a large window is negligible next to that failure mode.
   size_t keep_alive_capacity_ = 4096;
+
+  // How long a node whose read failed is left alone before it is read again
+  // for whoever asks. Views ask at every repaint and every change.
+  std::chrono::milliseconds reread_pause_ = std::chrono::seconds{5};
 };
 
 // Node-model map shared between the service and its models. Models
@@ -211,7 +213,9 @@ class NodeServiceImpl : private NodeServiceImplContext,
   void ProcessFetchedNodes(std::vector<scada::NodeState>&& node_states);
   void ProcessFetchedChildren(const scada::NodeId& node_id,
                               scada::ReferenceDescriptions&& references);
-  void ProcessFetchErrors(NodeFetchStatuses&& errors);
+  void ProcessFetchError(const scada::NodeId& node_id,
+                         NodeFetchStatus part,
+                         scada::Status status);
 
   // Releases the children-fetch in-flight guard for `node_id`. Called by
   // NodeModelImpl::OnChildrenFetched once its async tail has applied the
