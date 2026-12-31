@@ -733,6 +733,17 @@ TEST_F(V3NodeServiceRereadTest, ADeletedNodeIsNotKept) {
   EXPECT_TRUE(FetchNode());
 }
 
+// Nor when its read ends without a connection after the deletion.
+TEST_F(V3NodeServiceRereadTest, ANodeDeletedDuringAReadIsNotKept) {
+  fetcher_->node_status = scada::StatusCode::Bad_Disconnected;
+  node_service_->GetNode(Id()).StartFetch(NodeFetchStatus::NodeOnly);
+  view_events_->OnModelChanged(
+      {.node_id = Id(), .verb = scada::ModelChangeEvent::NodeDeleted});
+  Drain(executor_);
+  fetcher_->node_status = scada::StatusCode::Good;
+  EXPECT_TRUE(FetchNode());
+}
+
 // The answer to the read asked for before the deletion is not the new node's.
 TEST_F(V3NodeServiceRereadTest, ANodeCreatedAgainDuringAReadIsReadAfterIt) {
   node_service_->GetNode(Id()).StartFetch(NodeFetchStatus::NodeAndChildren);

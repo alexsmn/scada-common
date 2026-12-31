@@ -461,6 +461,9 @@ void NodeServiceImpl::SpawnFetch(const scada::NodeId& node_id,
 void NodeServiceImpl::Park(const std::shared_ptr<NodeModelImpl>& model,
                            NodeFetchStatus part,
                            scada::Status status) {
+  // It is let go, so that a node created again since then is read afresh.
+  if (model->deleted())
+    return;
   PendingNodeFetch& parked = disconnected_fetch_nodes_[model->node_id()];
   parked.status |= part;
   parked.model = model;
