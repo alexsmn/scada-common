@@ -472,9 +472,13 @@ void NodeServiceImpl::Park(const std::shared_ptr<NodeModelImpl>& model,
 
 bool NodeServiceImpl::IsParked(const scada::NodeId& node_id,
                                NodeFetchStatus part) const {
-  const auto i = disconnected_fetch_nodes_.find(node_id);
-  return i != disconnected_fetch_nodes_.end() &&
-         Includes(i->second.status, part);
+  for (const auto* fetches :
+       {&disconnected_fetch_nodes_, &pending_fetch_nodes_}) {
+    const auto i = fetches->find(node_id);
+    if (i != fetches->end() && Includes(i->second.status, part))
+      return true;
+  }
+  return false;
 }
 
 void NodeServiceImpl::RetryParked(const scada::NodeId& node_id) {

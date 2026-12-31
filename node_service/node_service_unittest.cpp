@@ -682,6 +682,8 @@ TEST_F(V3NodeServiceRereadTest, AFailureIsToldAtOnceWithoutAConnection) {
   Drain(executor_);
   node_service_->OnChannelClosed();
   EXPECT_EQ(FetchNode().code(), scada::StatusCode::Bad_Timeout);
+  // The children were never asked for, and cannot be now.
+  EXPECT_EQ(FetchNodeAndChildren().code(), scada::StatusCode::Bad_Timeout);
 }
 
 TEST_F(V3NodeServiceRereadTest, ADeletedNodeIsNotBroughtBackByALateAnswer) {
