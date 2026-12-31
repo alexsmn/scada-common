@@ -89,7 +89,7 @@ std::vector<std::pair<scada::Time, double>> Samples(
 
 std::unique_ptr<ScadaExpression> ParseExpression(const char* formula) {
   auto expression = std::make_unique<ScadaExpression>();
-  expression->Parse(formula);
+  EXPECT_TRUE(expression->ParseStatus(formula));
   return expression;
 }
 
@@ -99,7 +99,7 @@ TEST(ExpressionTimedData, Test) {
   auto time = scada::Now();
 
   auto expression = std::make_unique<ScadaExpression>();
-  expression->Parse("x + 5");
+  ASSERT_TRUE(expression->ParseStatus("x + 5"));
 
   auto operand = std::make_shared<TestTimedData>();
   ASSERT_TRUE(operand->UpdateCurrent(scada::DataValue{10, {}, time, time}));

@@ -11,7 +11,7 @@
 #pragma warning(pop)
 
 #include <cstddef>
-#include <exception>
+#include <expected>
 #include <string>
 
 static const expression::LexemType LEX_TRUE = 't';
@@ -162,8 +162,9 @@ struct ParserDelegate
         expression{expression} {}
 
   template <class Parser>
-  expression::PolymorphicToken MakeCustomToken(const expression::Lexem& lexem,
-                                               Parser& parser) {
+  std::expected<expression::PolymorphicToken, std::string> MakeCustomToken(
+      const expression::Lexem& lexem,
+      Parser& parser) {
     switch (lexem.lexem) {
       case LEX_TRUE:
       case LEX_FALSE:
@@ -179,9 +180,7 @@ struct ParserDelegate
       }
 
       default:
-        // Formula text is external user input; an unexpected lexem yields an
-        // empty token instead of panicking.
-        return {};
+        return std::unexpected{"unexpected token"};
     }
   }
   ScadaExpression& expression;
@@ -211,27 +210,19 @@ ScadaExpression::ScadaExpression()
 
 ScadaExpression ::~ScadaExpression() = default;
 
-void ScadaExpression::Parse(const char* buf) {
+scada::Status ScadaExpression::ParseStatus(std::string_view formula) {
+  const std::string text{formula};
   ScadaLexerDelegate lexer_delegate;
-  expression::Lexer lexer{buf, lexer_delegate, 0};
+  expression::Lexer lexer{text.c_str(), lexer_delegate, 0};
   expression::Allocator allocator;
   ParserDelegate parser_delegate{allocator, *this};
   expression::BasicParser<expression::Lexer, ParserDelegate> parser{
       lexer, parser_delegate};
-  expression_->Parse(parser, allocator);
-}
-
-scada::Status ScadaExpression::ParseStatus(std::string_view formula) {
-  try {
-    Parse(std::string{formula}.c_str());
-    return scada::OkStatus();
-  } catch (const std::exception&) {
-    Clear();
-    return scada::Status{scada::StatusCode::Bad_CantParseString};
-  } catch (...) {
+  if (!expression_->Parse(parser, allocator)) {
     Clear();
     return scada::Status{scada::StatusCode::Bad_CantParseString};
   }
+  return scada::OkStatus();
 }
 
 void ScadaExpression::Clear() {
@@ -262,32 +253,27 @@ bool ScadaExpression::IsSingleName(std::string_view formula,
   const auto& buf = std::string{formula};
   ScadaLexerDelegate delegate;
   expression::Lexer lexer{buf.c_str(), delegate, 0};
-  const auto& lexem1 = lexer.ReadLexem();
-  if (lexem1.lexem != expression::LEX_NAME)
+  const std::expected<expression::Lexem, std::string> lexem1 =
+      lexer.ReadLexem();
+  if (!lexem1 || lexem1->lexem != expression::LEX_NAME)
     return false;
-  const auto& lexem2 = lexer.ReadLexem();
-  if (lexem2.lexem != expression::LEX_END)
+  const std::expected<expression::Lexem, std::string> lexem2 =
+      lexer.ReadLexem();
+  if (!lexem2 || lexem2->lexem != expression::LEX_END)
     return false;
-  item_name = lexem1._string;
+  item_name = lexem1->_string;
   return true;
 }
 
-scada::Variant ScadaExpression::Calculate() const {
+scada::StatusOr<scada::Variant> ScadaExpression::CalculateStatus() const {
   for (size_t i = 0; i < items.size(); ++i)
     if (items[i].value.value.is_null())
       return scada::Variant();
 
-  return static_cast<double>(expression_->Calculate());
-}
-
-scada::StatusOr<scada::Variant> ScadaExpression::CalculateStatus() const {
-  try {
-    return Calculate();
-  } catch (const std::exception&) {
+  const expression::Value value = expression_->Calculate();
+  if (!value.is_number())
     return scada::Status{scada::StatusCode::Bad};
-  } catch (...) {
-    return scada::Status{scada::StatusCode::Bad};
-  }
+  return scada::Variant{static_cast<double>(value)};
 }
 
 std::string ScadaExpression::Format(bool aliases) const {

@@ -12,6 +12,7 @@ namespace expression {
 class Expression;
 }
 
+// A formula over the values of named items.
 class ScadaExpression {
  public:
   ScadaExpression();
@@ -28,10 +29,11 @@ class ScadaExpression {
   bool IsSingleName(std::string& item_name) const;
   static bool IsSingleName(std::string_view formula, std::string& item_name);
 
-  void Parse(const char* buf);
-  scada::Status ParseStatus(std::string_view formula);
+  // Bad_CantParseString, and an empty expression, when `formula` is malformed.
+  [[nodiscard]] scada::Status ParseStatus(std::string_view formula);
 
-  scada::Variant Calculate() const;
+  // The number that the formula makes of the values of `items`, or null while
+  // any of them has none. Bad when it makes no number, such as of a string.
   scada::StatusOr<scada::Variant> CalculateStatus() const;
 
   std::string Format(bool aliases = false) const;
