@@ -67,7 +67,7 @@ Five predicates decide it, and each carries the branch and the citation:
 | `IsRefSubtypeOf` | `address_space/node_utils.cpp` | `FilterReferences`, so Browse **and** TranslateBrowsePaths |
 | `SyncViewServiceImpl::BrowseProperty` | `address_space/view_service_impl.cpp` | a browse of a nested property |
 | `WantsReference` (AddressSpace) | `address_space/address_space_util.cpp` | the framework's `browse_util.h` |
-| `WantsReference`, `WantsReferenceOfSupertype`, `MightWantReferenceSubtype` (TypeSystem) | `common/type_system_util.h` | the framework's node managers, and the iec61850 / opc / filesystem tiers |
+| `WantsReference`, `WantsReferenceOfSupertype` (TypeSystem) | `common/type_system_util.h` | the framework's node managers, and the iec61850 / opc / filesystem tiers |
 
 The last row is the one to be careful with: those predicates live in `common`
 and have **no consumer in `common` at all**. `type_system_util_unittest.cpp`

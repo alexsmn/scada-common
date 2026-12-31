@@ -175,7 +175,6 @@ export {
   using ::UpperBound;
 
   // type_system.h / type_system_util.h
-  using ::MightWantReferenceSubtype;
   using ::TypeSystem;
   using ::WantsBrowseDirection;
   using ::WantsOrganizes;
