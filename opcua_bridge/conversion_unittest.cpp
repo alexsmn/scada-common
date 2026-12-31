@@ -523,7 +523,9 @@ TEST(ConversionTest, DataValue) {
 TEST(ConversionTest, DataValueQualityComesBackAsItsFlag) {
   for (const unsigned flag :
        {scada::Qualifier::BAD, scada::Qualifier::OFFLINE,
-        scada::Qualifier::MISCONFIGURED, scada::Qualifier::STALE}) {
+        scada::Qualifier::MISCONFIGURED, scada::Qualifier::STALE,
+        scada::Qualifier::MANUAL, scada::Qualifier::BACKUP,
+        scada::Qualifier::SIMULATED}) {
     scada::DataValue sent{scada::Variant{42}, scada::Qualifier{flag},
                           base::DecodeWireTime(1000),
                           base::DecodeWireTime(2000)};
