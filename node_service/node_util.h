@@ -11,6 +11,11 @@ bool IsSubtypeOf(NodeRef type_definition, const scada::NodeId& supertype_id);
 
 bool IsInstanceOf(const NodeRef& node, const scada::NodeId& type_definition_id);
 
+// Loads the types `node` is of, up to the root one. IsInstanceOf walks them,
+// and a type not loaded yet reports no supertype, so an instance fails the test
+// until they are here. `node` itself is to be loaded already.
+Awaitable<void> FetchTypeHierarchy(NodeRef node);
+
 // The child instance type definitions that may be created under `node`, read
 // from the OPC UA OptionalPlaceholder/MandatoryPlaceholder InstanceDeclarations
 // on its type-definition chain (or, when `node` is itself a type, on it and its

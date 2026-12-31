@@ -20,6 +20,20 @@ bool IsInstanceOf(const NodeRef& node,
   return IsSubtypeOf(node.type_definition(), type_definition_id);
 }
 
+Awaitable<void> FetchTypeHierarchy(NodeRef node) {
+  // A cyclic or pathological type graph must not spin the walk forever. Real
+  // OPC UA type chains are a handful of hops deep.
+  constexpr int kMaxTypeChainHops = 32;
+  NodeRef type = node.type_definition();
+  for (int hop = 0; type && hop < kMaxTypeChainHops; ++hop) {
+    if (!type.fetched())
+      type = co_await type.Fetch(NodeFetchStatus::NodeOnly);
+    if (!type)
+      break;
+    type = type.supertype();
+  }
+}
+
 std::vector<NodeRef> GetCreatableChildTypes(const NodeRef& node) {
   std::vector<NodeRef> result;
 
