@@ -130,7 +130,7 @@
   <UAMethod NodeId="ns=1;i=15261" BrowseName="ReadDraft" SymbolicName="DisplayDraftsType_ReadDraft" ParentNodeId="ns=1;i=15259">
     <DisplayName Locale="ru">Прочитать черновик</DisplayName>
     <DisplayName Locale="en">Read a draft</DisplayName>
-    <Description>Takes a display (NodeId). Answers what to edit: the contents (ByteString) of its draft, or of the display itself when it has none; the version of the draft, empty when there is none; the version of the display the draft was started from; the version of the display now, empty when there is no such display; who saved the draft last (NodeId) and when (String).</Description>
+    <Description>Takes a display (NodeId). Answers what to edit: the contents (ByteString) of its draft, or of the display itself when it has none; the version of the draft, empty when there is none; the version of the display the draft was started from; the version of the display now, empty when there is no such display or it cannot be read; who saved the draft last (NodeId) and when (String).</Description>
     <References>
       <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15259</Reference>
       <Reference ReferenceType="HasModellingRule">i=78</Reference>
