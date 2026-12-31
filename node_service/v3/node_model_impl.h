@@ -63,6 +63,25 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
 
   void OnFetched(const scada::NodeState& node_state);
   void OnFetchCompleted();
+
+  // Applies a node read again after the server reported a change of it, with
+  // its children where they had been loaded too. The notifications are held
+  // until OnFetchCompleted(), which must follow, and are raised only for what
+  // differs.
+  void OnRefreshed(scada::NodeState&& node_state,
+                   std::optional<scada::ReferenceDescriptions>&& children);
+
+  // The same for the value of a property of a changed node. Returns whether it
+  // differs.
+  [[nodiscard]] bool OnValueRefreshed(scada::Variant&& value);
+
+  // Tells the observers that a property of this node has a new value, together
+  // with the pending notifications of OnRefreshed().
+  void OnPropertiesRefreshed();
+
+  // The properties known to be under this node.
+  std::vector<scada::NodeId> GetPropertyIds() const;
+
   void OnFetchError(scada::Status&& status);
   void OnChildrenFetched(scada::ReferenceDescriptions&& references);
 
@@ -124,6 +143,18 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   // duplicate what this model's own fetches reported.
   bool HasReference(const scada::ReferenceDescription& reference) const;
 
+  // Replaces the node's own data, and carries its references over to the
+  // resident nodes at their other ends: taken back where a reference is gone,
+  // added where it is new.
+  void SetNodeState(scada::NodeState&& node_state);
+
+  void PushMirrorReferences();
+  void RetractMirrorReferences(
+      const scada::ReferenceDescriptions& old_references);
+
+  // Drops the mirror references this node now reports itself.
+  void EraseReportedMirrorReferences();
+
   void SetError(const scada::Status& status);
 
   void NotifyModelChanged();
@@ -173,6 +204,10 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   // NotifyStateChanged.
   scada::NodeState node_state_;
   scada::ReferenceDescriptions child_references_;
+  // Edges that nodes at the other end reported and this node's own fetches did
+  // not. Kept apart from |node_state_| so that reading this node again leaves
+  // them, and so that the other end can take them back.
+  scada::ReferenceDescriptions mirror_references_;
 
   std::shared_ptr<bool> reference_request_;
 

@@ -602,6 +602,45 @@ TEST_F(SharedFormatTest, ObserversAreToldWhenTheSharedFormatIsLoaded) {
   EXPECT_EQ(current_changes, 1);
 }
 
+// Someone edits the shared format, or names another one in the item, while the
+// value stands still: whoever shows it is told to show it anew.
+TEST_F(SharedFormatTest, ObserversAreToldWhenTheSharedFormatChanges) {
+  namespace di = scada::data_items::id;
+  const scada::NodeId other_format_id{2, scada::NamespaceIndexes::ANALOG_FORMAT};
+  fake_node_service_.Add(
+      {.node_id = other_format_id, .type_definition_id = di::AnalogFormatType});
+  fake_node_service_.SetFetchStatus(kFormatId, NodeFetchStatus::Max);
+
+  const auto service = CreateService();
+  TimedDataSpec spec{*service, kItemId};
+  int current_changes = 0;
+  spec.property_change_handler = [&](const PropertySet& properties) {
+    if (properties.is_current_changed())
+      ++current_changes;
+  };
+  Drain(executor_);
+
+  current_changes = 0;
+  fake_node_service_.EmitNodeSemanticChanged(kFormatId);
+  EXPECT_EQ(current_changes, 1);
+
+  fake_node_service_.Add(
+      {.node_id = kItemId,
+       .node_class = scada::NodeClass::Variable,
+       .type_definition_id = di::AnalogItemType,
+       .references = {{.reference_type_id = di::HasAnalogFormat,
+                       .node_id = other_format_id}}});
+  fake_node_service_.EmitModelChanged(
+      {kItemId, {}, scada::ModelChangeEvent::ReferenceAdded});
+  Drain(executor_);
+
+  current_changes = 0;
+  fake_node_service_.EmitNodeSemanticChanged(kFormatId);
+  EXPECT_EQ(current_changes, 0);
+  fake_node_service_.EmitNodeSemanticChanged(other_format_id);
+  EXPECT_EQ(current_changes, 1);
+}
+
 // At a sign-out the node service goes after the timed data, so what the item
 // had yet to load is not asked for once the item is gone.
 TEST_F(SharedFormatTest, AnItemGoneBeforeItsFormatIsLoadedAsksForNothing) {

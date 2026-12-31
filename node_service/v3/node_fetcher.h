@@ -5,6 +5,9 @@
 #include "scada/co_result.h"
 #include "scada/status_or.h"
 
+#include <optional>
+#include <vector>
+
 namespace v3 {
 
 struct NodeFetcherContext {};
@@ -23,6 +26,12 @@ class NodeFetcher : private NodeFetcherContext {
 
   virtual scada::CoStatusOr<scada::ReferenceDescriptions> FetchChildren(
       const scada::NodeId& node_id);
+
+  // Reads only the Value of each node: one result per input, empty where the
+  // value could not be read. The service reads the properties of a changed node
+  // again by it. This default reads each node whole.
+  virtual scada::CoStatusOr<std::vector<std::optional<scada::Variant>>>
+  FetchValues(std::vector<scada::NodeId> node_ids);
 };
 
 }  // namespace v3

@@ -1,13 +1,9 @@
 # NodeService Design
 
 Status: Living reference
-Last verified against code: 2026-12-20 (the `node_fetched` bullet under the
-snapshot section); 2026-11-27 (the fetch-lifetime bullet under
-the residency section); 2026-10-26 (the subscription-lifetime bullet
-under the residency section); 2026-08-31 (the type table's notification row and
-the class diagram only: `NodeRefObserver` was replaced by Boost.Signals2
-signals in `d85b7bb01` and no longer exists. The rest is unverified — this
-document has never carried a date.)
+Last verified against code: 2026-12-30 ("A changed node is read again" and the
+neighbor bullet under the snapshot section only; the rest was verified in part
+between 2026-08-31 and 2026-12-20, or not at all)
 
 `common/node_service/` provides the client-side facade over the OPC UA
 address space: consumers browse, read, and observe nodes through it without
@@ -149,9 +145,11 @@ additionally publishes immutable snapshots:
   `OnNodeSemanticChanged`, so handlers of those notifications already see
   fresh data.
 - When a fetched node's references land, resident **neighbors** receive the
-  inverse reference in their working state and republish their own snapshot;
-  unfetched neighbors publish nothing (their working state is replaced
-  wholesale when their own fetch completes).
+  inverse reference and republish their own snapshot. A neighbor keeps such
+  edges apart (`mirror_references_`), so that reading it again does not lose
+  them and the node that pushed one can take it back when its reference goes.
+  Unfetched neighbors publish nothing; their mirrors are dropped when their own
+  fetch completes.
 - A change of a node's fetch status (node in, children in, error, deletion)
   is reported once as `node_fetched{node_id, old_fetch_status}`, **after** the
   snapshot and the model/semantic notifications carrying it, so a handler that
@@ -167,11 +165,43 @@ additionally publishes immutable snapshots:
 
 *Source: [diagrams/node_service_fetch_sequence.puml](diagrams/node_service_fetch_sequence.puml)*
 
+## A changed node is read again
+
+The server reports a changed node by a `SemanticChangeEvent` (its attributes or
+the values of its properties) or a `ModelChangeEvent` (its references). Until
+2026-12-30 v3 only passed these on, and a resident node kept what its first
+fetch had read until it was evicted: the Qt client showed a changed number of
+decimals only after a restart (backlog 1301). Now
+`NodeServiceImpl::RequestRefresh` reads the node again:
+
+- **What is read** is what was loaded: the node, its children if they were
+  loaded, and the values of its resident properties (`FetchValues`, one Read),
+  since a property's change is reported for the node that has it. A node that is
+  not resident is not read.
+- **Observers are told twice**: at once, as for a node that is not resident, and
+  again once the new state of the node, its properties and its new children can
+  be read. The second is raised only if something differs.
+- **A burst costs no burst of requests.** Changes of one node reported while its
+  read waits or runs share one further read, and at most `kRefreshWindow` nodes
+  are read at once. A change reported during the node's first fetch waits for
+  it, since that fetch may have been answered from before the change.
+- **A failed read keeps the old state.** After `Bad_Disconnected` the node is
+  read again by `RetryDisconnectedFetches`.
+
+A change made while the client had no connection is not covered: no event
+reports it.
+
+A format an item names (`HasAnalogFormat`, `HasTsFormat`) is a node of its own,
+so `TimedDataImpl` watches it beside the item and has the value shown anew when
+either changes.
+
 ## Testing
 
 - `node_service/node_service_unittest.cpp` — typed suites across
   implementations, plus v3-specific residency and snapshot tests
   (`V3NodeServiceTest`, `V3KeepAliveTest`).
+- `node_service/node_refresh_unittest.cpp` — a changed node read again, with the
+  bursts.
 - `node_service/test/recording_node_observer.h` — shared fake observer that
   records received notifications; v3 tests assert on recorded event
   sequences rather than mock call-shape expectations.

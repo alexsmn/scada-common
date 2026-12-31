@@ -8,6 +8,7 @@
 #include "scada/client.h"
 #include "scada/view_service.h"
 
+#include <deque>
 #include <list>
 #include <map>
 #include <set>
@@ -176,6 +177,23 @@ class NodeServiceImpl : private NodeServiceImplContext,
                   const NodeFetchStatus& requested_status,
                   std::shared_ptr<NodeModelImpl> model);
 
+  // Loads the targets of |references| and their reference types, a bounded
+  // number at once.
+  Awaitable<void> FetchNodeLevel(scada::ReferenceDescriptions references);
+
+  // Reads a resident node again after the server reported a change of it, with
+  // its children and property values as far as they are loaded, then notifies
+  // of what differs. Changes reported while a read of the same node waits or
+  // runs share one further read, and only so many nodes are read at once, so a
+  // burst of events costs no burst of requests.
+  void RequestRefresh(const scada::NodeId& node_id);
+  void StartQueuedRefreshes();
+  Awaitable<void> RefreshNode(std::shared_ptr<NodeModelImpl> model);
+  void OnRefreshFinished(const scada::NodeId& node_id);
+
+  // Requests the refresh held back while the node's first fetch was in flight.
+  void OnFetchSettled(const scada::NodeId& node_id);
+
   void NotifyModelChanged(const scada::ModelChangeEvent& event);
   void NotifySemanticsChanged(const scada::NodeId& node_id);
   void NotifyNodeStateChanged(const NodeStateChangedEvent& event);
@@ -241,6 +259,17 @@ class NodeServiceImpl : private NodeServiceImplContext,
   // Entries are cleared when the fetch resolves.
   std::set<scada::NodeId> node_fetch_in_flight_;
   std::set<scada::NodeId> children_fetch_in_flight_;
+
+  // Refreshes; see RequestRefresh.
+  enum class RefreshState { Queued, Running, RunningAndChangedAgain };
+  std::map<scada::NodeId, RefreshState> refreshes_;
+  std::deque<scada::NodeId> refresh_queue_;
+  size_t running_refresh_count_ = 0;
+  // Nodes that changed while their first fetch was in flight. It may have read
+  // them before the change.
+  std::set<scada::NodeId> refreshes_after_fetch_;
+  // Nodes whose refresh found the server down, until RetryDisconnectedFetches.
+  std::set<scada::NodeId> disconnected_refreshes_;
 
   std::unique_ptr<IViewEventsSubscription> view_events_subscription_;
 

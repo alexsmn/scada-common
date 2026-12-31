@@ -37,6 +37,8 @@ class ServiceNodeFetcher : private ServiceNodeFetcherContext,
       const scada::NodeId& node_id) override;
   scada::CoStatusOr<scada::ReferenceDescriptions> FetchChildren(
       const scada::NodeId& node_id) override;
+  scada::CoStatusOr<std::vector<std::optional<scada::Variant>>> FetchValues(
+      std::vector<scada::NodeId> node_ids) override;
 };
 
 }  // namespace v3

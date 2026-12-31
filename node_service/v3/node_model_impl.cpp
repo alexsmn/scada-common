@@ -20,16 +20,6 @@
 
 namespace v3 {
 
-// How many of a level's node fetches may be in flight at once.
-//
-// v3 bounds nothing on its own -- NodeServiceImpl::SpawnFetch starts a
-// coroutine per node and caps neither the count nor the queue -- so publishing
-// a whole level at once would put one in-flight request per child on a single
-// session, and a wide folder is thousands of children. The window keeps the
-// depth bounded while collapsing the level's cost from ~2N sequential round
-// trips to ceil(distinct/kChildFetchWindow) of them.
-constexpr size_t kChildFetchWindow = 16;
-
 namespace {
 
 // Edge identity is the (type, direction, target) triple.
@@ -41,6 +31,37 @@ bool IsSameReference(const scada::ReferenceDescription& a,
                      const scada::ReferenceDescription& b) {
   return a.reference_type_id == b.reference_type_id && a.forward == b.forward &&
          a.node_id == b.node_id;
+}
+
+// The references of a fetched node, with those the fetch reports as fields: to
+// its parent and to its supertype.
+scada::NodeState WithParentReferences(scada::NodeState node_state) {
+  if (!node_state.parent_id.is_null()) {
+    node_state.references.push_back(scada::ReferenceDescription{
+        node_state.reference_type_id, false, node_state.parent_id});
+  }
+  if (!node_state.supertype_id.is_null()) {
+    node_state.references.push_back(scada::ReferenceDescription{
+        scada::id::HasSubtype, false, node_state.supertype_id});
+  }
+  return node_state;
+}
+
+// Compares what a NodeFetcher fills. References in another order count as a
+// change, which costs one needless notification.
+bool IsSameNodeState(const scada::NodeState& a, const scada::NodeState& b) {
+  return a.node_class == b.node_class &&
+         a.type_definition_id == b.type_definition_id &&
+         a.parent_id == b.parent_id &&
+         a.reference_type_id == b.reference_type_id &&
+         a.supertype_id == b.supertype_id && a.attributes == b.attributes &&
+         a.references == b.references;
+}
+
+bool IsPropertyReference(const scada::ReferenceDescription& reference) {
+  return scada::IsStandardReferenceSubtype(reference.reference_type_id,
+                                           scada::id::HasProperty)
+      .value_or(false);
 }
 
 }  // namespace
@@ -74,21 +95,40 @@ void NodeModelImpl::OnModelChanged(const scada::ModelChangeEvent& event) {
   }
 }
 
-void NodeModelImpl::OnFetched(const scada::NodeState& node_state) {
-  ++callback_lock_count_;
-
+void NodeModelImpl::SetNodeState(scada::NodeState&& node_state) {
+  const scada::ReferenceDescriptions old_references =
+      std::move(node_state_.references);
   node_state_ = std::move(node_state);
+  RetractMirrorReferences(old_references);
+  PushMirrorReferences();
+}
 
-  if (!node_state_.parent_id.is_null()) {
-    node_state_.references.push_back(scada::ReferenceDescription{
-        node_state_.reference_type_id, false, node_state_.parent_id});
+void NodeModelImpl::RetractMirrorReferences(
+    const scada::ReferenceDescriptions& old_references) {
+  for (const auto& ref : old_references) {
+    if (ref.node_id == node_id_ ||
+        std::ranges::any_of(node_state_.references, [&ref](const auto& other) {
+          return IsSameReference(ref, other);
+        })) {
+      continue;
+    }
+    const std::shared_ptr<NodeModelImpl> target =
+        service_.FindNodeModel(ref.node_id);
+    if (!target)
+      continue;
+    const scada::ReferenceDescription mirror{ref.reference_type_id,
+                                             !ref.forward, node_id_};
+    if (std::erase_if(target->mirror_references_,
+                      [&mirror](const auto& other) {
+                        return IsSameReference(mirror, other);
+                      }) != 0 &&
+        Includes(target->fetch_status_, NodeFetchStatus::NodeOnly)) {
+      target->NotifyStateChanged();
+    }
   }
+}
 
-  if (!node_state_.supertype_id.is_null()) {
-    node_state_.references.push_back(scada::ReferenceDescription{
-        scada::id::HasSubtype, false, node_state_.supertype_id});
-  }
-
+void NodeModelImpl::PushMirrorReferences() {
   // Push inverse references only into models that are already resident;
   // materializing the whole reference neighborhood here would grow the node
   // graph unboundedly as a side effect of fetching a single node.
@@ -102,15 +142,32 @@ void NodeModelImpl::OnFetched(const scada::NodeState& node_state) {
         // again would make consumers (tables, trees) see the target twice.
         if (target->HasReference(mirror))
           continue;
-        target->node_state_.references.push_back(mirror);
+        target->mirror_references_.push_back(mirror);
         // Each affected neighbor publishes its own snapshot. Unfetched
-        // neighbors publish nothing: their working state is replaced
-        // wholesale when their own fetch completes.
+        // neighbors publish nothing: their mirrors are dropped when their own
+        // fetch completes.
         if (Includes(target->fetch_status_, NodeFetchStatus::NodeOnly))
           target->NotifyStateChanged();
       }
     }
   }
+}
+
+void NodeModelImpl::EraseReportedMirrorReferences() {
+  std::erase_if(mirror_references_, [this](const auto& mirror) {
+    const auto same = [&mirror](const auto& ref) {
+      return IsSameReference(mirror, ref);
+    };
+    return std::ranges::any_of(node_state_.references, same) ||
+           std::ranges::any_of(child_references_, same);
+  });
+}
+
+void NodeModelImpl::OnFetched(const scada::NodeState& node_state) {
+  ++callback_lock_count_;
+
+  mirror_references_.clear();
+  SetNodeState(WithParentReferences(node_state));
 
   // OR the node bit in instead of replacing the mask: a node fetch that
   // completes after the children fetch (both can be in flight concurrently)
@@ -124,6 +181,53 @@ void NodeModelImpl::OnFetched(const scada::NodeState& node_state) {
   NotifyStateChanged();
   NotifyModelChanged();
   NotifySemanticChanged();
+}
+
+void NodeModelImpl::OnRefreshed(
+    scada::NodeState&& node_state,
+    std::optional<scada::ReferenceDescriptions>&& children) {
+  ++callback_lock_count_;
+
+  scada::NodeState new_state = WithParentReferences(std::move(node_state));
+  const bool children_changed = children && *children != child_references_;
+  if (!children_changed && IsSameNodeState(new_state, node_state_))
+    return;
+
+  if (children_changed)
+    child_references_ = std::move(*children);
+  SetNodeState(std::move(new_state));
+  EraseReportedMirrorReferences();
+
+  NotifyStateChanged();
+  NotifyModelChanged();
+  NotifySemanticChanged();
+}
+
+bool NodeModelImpl::OnValueRefreshed(scada::Variant&& value) {
+  ++callback_lock_count_;
+
+  if (node_state_.attributes.value == value)
+    return false;
+
+  node_state_.attributes.value = std::move(value);
+  NotifyStateChanged();
+  NotifySemanticChanged();
+  return true;
+}
+
+void NodeModelImpl::OnPropertiesRefreshed() {
+  NotifySemanticChanged();
+}
+
+std::vector<scada::NodeId> NodeModelImpl::GetPropertyIds() const {
+  std::vector<scada::NodeId> property_ids;
+  for (const auto* references : {&child_references_, &mirror_references_}) {
+    for (const auto& ref : *references) {
+      if (ref.forward && IsPropertyReference(ref))
+        property_ids.push_back(ref.node_id);
+    }
+  }
+  return property_ids;
 }
 
 void NodeModelImpl::OnFetchCompleted() {
@@ -168,47 +272,8 @@ void NodeModelImpl::OnChildrenFetched(
         // touches (see NodeServiceImpl::TouchKeepAlive); the cursors
         // themselves do not pin (node_ref.h).
         //
-        // Issued in windows rather than one node at a time. Each fetch here
-        // is independent of every other -- a child's attributes do not
-        // depend on its sibling's, nor on its own reference type's -- so the
-        // serial form was pure latency: a folder of N children cost ~2N
-        // *sequential* round trips, and since ChildrenOnly is set only after
-        // this loop, nothing above could render for the whole of it.
-        //
-        // StartFetch is what makes this small as well as fast. It is
-        // idempotent per node (NodeServiceImpl::SpawnFetch dedupes on an
-        // in-flight set), and Fetch() on an already-started node registers a
-        // callback instead of issuing a second request -- see StartFetch's
-        // Includes() branch below -- so the second pass of each window joins
-        // work already running rather than starting it again. That is also
-        // why the two passes must not be fused: fusing them is the serial
-        // form again.
-        //
-        // Distinct ids only. Reference types repeat across nearly every
-        // child, so a raw list is ~2N entries for ~N+2 distinct nodes and
-        // would spend most of the window re-joining the same Organizes.
-        std::vector<scada::NodeId> level;
-        level.reserve(shared_references->size() + 2);
-        {
-          std::set<scada::NodeId> seen;
-          for (const auto& ref : *shared_references) {
-            for (const scada::NodeId& id :
-                 {ref.node_id, ref.reference_type_id}) {
-              if (seen.insert(id).second)
-                level.push_back(id);
-            }
-          }
-        }
-
-        for (size_t begin = 0; begin < level.size();
-             begin += kChildFetchWindow) {
-          const size_t end = std::min(begin + kChildFetchWindow, level.size());
-          for (size_t i = begin; i < end; ++i)
-            service.GetNode(level[i]).StartFetch(NodeFetchStatus::NodeOnly);
-          for (size_t i = begin; i < end; ++i) {
-            co_await service.GetNode(level[i]).Fetch(NodeFetchStatus::NodeOnly);
-          }
-        }
+        // See FetchNodeLevel for why they go in windows.
+        co_await service.FetchNodeLevel(*shared_references);
 
         // |this| may only be touched past this point: |reference_request|
         // guards against both a superseding request and the model having
@@ -238,12 +303,7 @@ void NodeModelImpl::OnChildrenFetched(
         // resident model (see OnFetched); those edges are now reported by
         // |child_references_| too, so drop the mirrors to keep each edge
         // single.
-        std::erase_if(node_state_.references, [this](const auto& ref) {
-          return std::ranges::any_of(child_references_,
-                                     [&ref](const auto& child_ref) {
-                                       return IsSameReference(ref, child_ref);
-                                     });
-        });
+        EraseReportedMirrorReferences();
 
         SetFetchStatus(status_, fetch_status_ | NodeFetchStatus::ChildrenOnly);
 
@@ -266,7 +326,8 @@ bool NodeModelImpl::HasReference(
     return IsSameReference(reference, other);
   };
   return std::ranges::any_of(node_state_.references, same) ||
-         std::ranges::any_of(child_references_, same);
+         std::ranges::any_of(child_references_, same) ||
+         std::ranges::any_of(mirror_references_, same);
 }
 
 NodeRef NodeModelImpl::GetAggregateDeclaration(
@@ -408,6 +469,7 @@ std::vector<NodeRef::Reference> NodeModelImpl::GetReferences(
       };
 
   append_matching(node_state_.references);
+  append_matching(mirror_references_);
   append_matching(child_references_);
 
   return result;
@@ -617,10 +679,12 @@ void NodeModelImpl::NotifyStateChanged() {
 
   pending_state_changed_ = false;
 
-  // Build a self-contained snapshot: the working state plus the fetched
-  // child references (kept separately in |child_references_|). Published
+  // Build a self-contained snapshot: the working state plus the mirror and
+  // the fetched child references, which are kept apart from it. Published
   // snapshots are never mutated — holders keep a frozen, consistent view.
   auto state = node_state_;
+  state.references.insert(state.references.end(), mirror_references_.begin(),
+                          mirror_references_.end());
   state.references.insert(state.references.end(), child_references_.begin(),
                           child_references_.end());
 

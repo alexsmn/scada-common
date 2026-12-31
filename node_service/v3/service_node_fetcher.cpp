@@ -267,4 +267,29 @@ ServiceNodeFetcher::FetchChildren(const scada::NodeId& node_id) {
   co_return references;
 }
 
+scada::CoStatusOr<std::vector<std::optional<scada::Variant>>>
+ServiceNodeFetcher::FetchValues(std::vector<scada::NodeId> node_ids) {
+  std::vector<scada::ReadValueId> read_ids;
+  read_ids.reserve(node_ids.size());
+  for (scada::NodeId& node_id : node_ids)
+    read_ids.push_back({std::move(node_id), scada::AttributeId::Value});
+
+  auto read_result =
+      co_await attribute_service_.Read(service_context_, std::move(read_ids));
+  if (!read_result.ok())
+    co_return read_result.status();
+  if (read_result->size() != node_ids.size())
+    co_return scada::Status{scada::StatusCode::Bad};
+
+  std::vector<std::optional<scada::Variant>> values;
+  values.reserve(read_result->size());
+  for (scada::DataValue& data_value : *read_result) {
+    if (scada::IsBad(data_value.status_code))
+      values.emplace_back(std::nullopt);
+    else
+      values.emplace_back(std::move(data_value.value));
+  }
+  co_return values;
+}
+
 }  // namespace v3

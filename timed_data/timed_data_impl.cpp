@@ -17,6 +17,17 @@
 #include "timed_data/timed_data_observer.h"
 #include "timed_data/timed_data_property.h"
 
+namespace {
+
+// The shared format the node names: an analog or a discrete one.
+NodeRef GetSharedFormat(const NodeRef& node) {
+  if (NodeRef format = node.target(scada::data_items::id::HasAnalogFormat))
+    return format;
+  return node.target(scada::data_items::id::HasTsFormat);
+}
+
+}  // namespace
+
 // TimedDataImpl
 
 TimedDataImpl::TimedDataImpl(scada::AggregateFilter aggregate_filter,
@@ -57,6 +68,7 @@ void TimedDataImpl::SetNode(const NodeRef& node) {
     node_event_provider_.RemoveItemObserver(node_.node_id(), *this);
     node_semantic_changed_connection_.disconnect();
     model_changed_connection_.disconnect();
+    WatchSharedFormat(nullptr);
   }
 
   node_ = node;
@@ -93,8 +105,11 @@ void TimedDataImpl::FetchSharedFormat() {
             co_await FetchNode(node);
             if (weak_self.expired())
               co_return;
-            const NodeRef format =
-                node.target(scada::data_items::id::HasAnalogFormat);
+            const NodeRef format = GetSharedFormat(node);
+            if (const auto self = weak_self.lock();
+                self && self->node_ == node) {
+              self->WatchSharedFormat(format);
+            }
             if (!format)
               co_return;
             co_await FetchChildren(format);
@@ -106,6 +121,17 @@ void TimedDataImpl::FetchSharedFormat() {
               self->NotifyPropertyChanged(PropertySet(PROPERTY_CURRENT));
             }
           });
+}
+
+void TimedDataImpl::WatchSharedFormat(const NodeRef& format) {
+  shared_format_id_ = format ? format.node_id() : scada::NodeId{};
+  shared_format_changed_connection_.disconnect();
+  if (format) {
+    shared_format_changed_connection_ =
+        format.SubscribeNodeSemanticChanged([this](const scada::NodeId&) {
+          NotifyPropertyChanged(PropertySet(PROPERTY_CURRENT));
+        });
+  }
 }
 
 NodeRef TimedDataImpl::GetNode() const {
@@ -142,6 +168,11 @@ void TimedDataImpl::OnModelChanged(const scada::ModelChangeEvent& event) {
     Delete();
 
   } else {
+    // The node may name another format now.
+    const NodeRef format = GetSharedFormat(node_);
+    if ((format ? format.node_id() : scada::NodeId{}) != shared_format_id_)
+      FetchSharedFormat();
+
     NotifyPropertyChanged(PropertySet(PROPERTY_TITLE | PROPERTY_CURRENT));
 
     for (auto& o : observers_)
