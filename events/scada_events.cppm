@@ -7,6 +7,7 @@
 module;
 
 // ---- Global module fragment: headers stay the source of truth ----
+#include "events/condition_folder.h"
 #include "events/event_ack_queue.h"
 #include "events/event_fetcher.h"
 #include "events/event_fetcher_builder.h"
@@ -14,6 +15,7 @@ module;
 #include "events/event_observer.h"
 #include "events/event_set.h"
 #include "events/event_storage.h"
+#include "events/multi_node_event_provider.h"
 #include "events/node_event_provider.h"
 #include "events/view_events_subscription.h"
 
@@ -49,4 +51,10 @@ export {
   using ::MakeViewEventsProvider;
   using ::ViewEventsProvider;
   using ::ViewEventsSubscription;
+
+  // condition_folder.h
+  using ::ConditionFolder;
+
+  // multi_node_event_provider.h
+  using ::MultiNodeEventProvider;
 }  // export

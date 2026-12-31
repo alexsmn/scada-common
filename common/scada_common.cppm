@@ -36,10 +36,12 @@ module;
 #include "common/node_state_util.h"
 #include "common/object_template.h"
 #include "common/report_table.h"
+#include "common/routing_data_services.h"
 #include "common/scada_expression.h"
 #include "common/sync_attribute_service.h"
 #include "common/sync_node_management_service.h"
 #include "common/sync_view_service.h"
+#include "common/tag_address.h"
 #include "common/timed_data_util.h"
 #include "common/type_system.h"
 #include "common/type_system_util.h"
@@ -105,6 +107,13 @@ using scada::service_resolver::ResolveCoroutineService;
 using scada::service_resolver::ResolveCoroutineServiceShared;
 }  // namespace service_resolver
 
+
+// tag_address.h
+using scada::TagAddress;
+using scada::ShortNames;
+using scada::ParseTagAddress;
+using scada::IsTagAddress;
+using scada::TagAddressIndex;
 }  // namespace scada
 
 export namespace scada::data_services {
@@ -191,4 +200,7 @@ export {
   using ::FORMAT_UNITS;
   using ::FormatFlags;
   using ::ValueFormat;
+
+  // routing_data_services.h
+  using ::RoutingDataServices;
 }  // export
