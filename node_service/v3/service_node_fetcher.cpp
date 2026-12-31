@@ -262,10 +262,14 @@ ServiceNodeFetcher::FetchChildren(const scada::NodeId& node_id) {
   auto children = co_await BrowseChildren(node_id);
   if (!children.ok())
     co_return children.status();
-  // A timeout is no answer, and the service reads the children again. Any other
-  // bad status of the browse of this node leaves it without children.
-  if (children->status_code == scada::StatusCode::Bad_Timeout)
-    co_return scada::Status{children->status_code};
+  // Not reached is no answer, and the service reads the children again. Any
+  // other bad status of the browse of this node leaves it without children.
+  // Bad_Disconnected is here said by a proxy of a server behind it. The service
+  // would take it for this client's own connection and wait for that to return.
+  if (children->status_code == scada::StatusCode::Bad_Timeout ||
+      children->status_code == scada::StatusCode::Bad_Disconnected) {
+    co_return scada::StatusCode::Bad_Timeout;
+  }
   co_return std::move(children->references);
 }
 

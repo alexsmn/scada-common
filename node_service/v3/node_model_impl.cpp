@@ -184,6 +184,10 @@ void NodeModelImpl::EraseReportedMirrorReferences() {
 void NodeModelImpl::OnFetched(const scada::NodeState& node_state) {
   ++callback_lock_count_;
 
+  // Read before the deletion.
+  if (deleted_)
+    return;
+
   mirror_references_.clear();
   SetNodeState(WithParentReferences(node_state));
 
@@ -269,6 +273,9 @@ void NodeModelImpl::OnFetchCompleted() {
 }
 
 void NodeModelImpl::OnFetchError(NodeFetchStatus part, scada::Status&& status) {
+  if (deleted_)
+    return;
+
   rereading_status_ = Without(rereading_status_, part);
   if (MayPass(status)) {
     failed_status_ |= part;
@@ -301,10 +308,18 @@ scada::Status& NodeModelImpl::StatusOf(NodeFetchStatus part) {
 
 void NodeModelImpl::StartReread() {
   const NodeFetchStatus parts = Without(failed_status_, rereading_status_);
-  if (IsEmpty(parts) || std::chrono::steady_clock::now() < reread_time_)
+  // Without a connection the answer is a long way off, and whoever asks is
+  // better served by the failure there is.
+  if (IsEmpty(parts) || !service_.channel_opened_ ||
+      std::chrono::steady_clock::now() < reread_time_)
     return;
   rereading_status_ |= parts;
   OnFetchRequested(parts);
+}
+
+void NodeModelImpl::RereadAfterChange() {
+  reread_time_ = {};
+  StartReread();
 }
 
 bool NodeModelImpl::IsAnswered(NodeFetchStatus requested_status) const {
@@ -390,6 +405,12 @@ void NodeModelImpl::OnChildrenFetched(
         // loop, so residency while fetching children is unchanged.
         auto self = weak_self.lock();
         if (!self) {
+          service.ChildrenFetchSettled(node_id);
+          co_return;
+        }
+
+        // Read before the deletion.
+        if (deleted_) {
           service.ChildrenFetchSettled(node_id);
           co_return;
         }
@@ -674,6 +695,7 @@ void NodeModelImpl::StartFetch(const NodeFetchStatus& requested_status) {
 
 void NodeModelImpl::OnNodeDeleted() {
   // Gone, which is an answer to whatever is being read again.
+  deleted_ = true;
   failed_status_ = NodeFetchStatus::None;
   rereading_status_ = NodeFetchStatus::None;
   status_ = scada::StatusCode::Bad_WrongNodeId;

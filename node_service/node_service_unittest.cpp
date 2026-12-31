@@ -596,6 +596,74 @@ TEST_F(V3NodeServiceRereadTest, ANodeReadAgainDoesNotWaitForAProxiedServer) {
   }
 }
 
+// It is no longer waiting for a reconnect once it is read.
+TEST_F(V3NodeServiceRereadTest, ANodeReadAgainIsNotReadOnReconnect) {
+  fetcher_->node_status = scada::StatusCode::Bad_Timeout;
+  EXPECT_FALSE(FetchNode());
+  fetcher_->node_status = scada::StatusCode::Bad_Disconnected;
+  EXPECT_FALSE(FetchNode());
+  fetcher_->node_status = scada::StatusCode::Good;
+  EXPECT_TRUE(FetchNode());
+
+  const int node_reads = fetcher_->node_reads;
+  node_service_->RetryDisconnectedFetches();
+  Drain(executor_);
+  EXPECT_EQ(fetcher_->node_reads, node_reads);
+}
+
+// Whoever asks for both parts is told of the one that failed, though the other
+// waits for its server.
+TEST_F(V3NodeServiceRereadTest, AFailedPartAnswersForOneThatWaits) {
+  for (const bool node_fails : {true, false}) {
+    MakeService(std::chrono::milliseconds{0});
+    fetcher_->node_status = node_fails ? scada::StatusCode::Bad_Timeout
+                                       : scada::StatusCode::Bad_Disconnected;
+    fetcher_->children_status = node_fails ? scada::StatusCode::Bad_Disconnected
+                                           : scada::StatusCode::Bad_Timeout;
+    EXPECT_FALSE(FetchNodeAndChildren());
+    // Callers go on to use the node as a fetched one.
+    EXPECT_TRUE(node_service_->GetNode(Id()).fetched());
+  }
+
+  // A refusal is not made again, and still is a failure.
+  MakeService(std::chrono::milliseconds{0});
+  fetcher_->node_status = scada::StatusCode::Bad_UserAccessDenied;
+  fetcher_->children_status = scada::StatusCode::Bad_Disconnected;
+  EXPECT_EQ(FetchNodeAndChildren().code(),
+            scada::StatusCode::Bad_UserAccessDenied);
+}
+
+// Without a connection there is nobody to ask.
+TEST_F(V3NodeServiceRereadTest, AFailureIsToldAtOnceWithoutAConnection) {
+  fetcher_->node_status = scada::StatusCode::Bad_Timeout;
+  EXPECT_FALSE(FetchNode());
+  Drain(executor_);
+  node_service_->OnChannelClosed();
+  EXPECT_EQ(FetchNode().code(), scada::StatusCode::Bad_Timeout);
+}
+
+TEST_F(V3NodeServiceRereadTest, ADeletedNodeIsNotBroughtBackByALateAnswer) {
+  fetcher_->node_status = scada::StatusCode::Bad_Timeout;
+  EXPECT_FALSE(FetchNode());
+  Drain(executor_);
+
+  fetcher_->node_status = scada::StatusCode::Good;
+  // Observed on the model that is being read: a deleted one is not kept.
+  std::vector<NodeFetchedEvent> fetched;
+  const boost::signals2::scoped_connection connection =
+      node_service_->SubscribeNodeFetched(
+          Id(), [&fetched](const NodeFetchedEvent& event) {
+            fetched.push_back(event);
+          });
+  node_service_->GetNode(Id());
+  ASSERT_NE(executor_.GetTaskCount(), 0u);
+  view_events_->OnModelChanged(
+      {.node_id = Id(), .verb = scada::ModelChangeEvent::NodeDeleted});
+  fetched.clear();
+  Drain(executor_);
+  EXPECT_TRUE(fetched.empty());
+}
+
 // The children were read before the change, and the node after it.
 TEST_F(V3NodeServiceRereadTest, AChangeOfAFailedNodeReachesItsChildren) {
   fetcher_->node_status = scada::StatusCode::Bad_Timeout;

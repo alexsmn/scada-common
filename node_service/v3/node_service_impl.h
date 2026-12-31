@@ -215,6 +215,14 @@ class NodeServiceImpl : private NodeServiceImplContext,
   void ProcessFetchedNodes(std::vector<scada::NodeState>&& node_states);
   void ProcessFetchedChildren(const scada::NodeId& node_id,
                               scada::ReferenceDescriptions&& references);
+  // Keeps `part` of the node, whose read ended in Bad_Disconnected, to be read
+  // on a reconnect.
+  void Park(const std::shared_ptr<NodeModelImpl>& model,
+            NodeFetchStatus part,
+            scada::Status status);
+  // Forgets that `part` of the node is to be read on a reconnect: it is read.
+  void Unpark(const scada::NodeId& node_id, NodeFetchStatus part);
+
   void ProcessFetchError(const scada::NodeId& node_id,
                          NodeFetchStatus part,
                          scada::Status status);

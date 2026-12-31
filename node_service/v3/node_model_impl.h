@@ -103,6 +103,9 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   scada::Status GetStatus() const { return status_; }
   scada::Status GetChildrenStatus() const { return children_status_; }
 
+  // Reads the failed parts again at once: the server reported a change.
+  void RereadAfterChange();
+
   // Whether the last read of `part` failed in a way that may pass.
   bool HasFailed(NodeFetchStatus part) const {
     return Includes(failed_status_, part);
@@ -224,6 +227,9 @@ class NodeModelImpl final : public std::enable_shared_from_this<NodeModelImpl> {
   scada::Status status_{scada::StatusCode::Good};
   scada::Status children_status_{scada::StatusCode::Good};
   NodeFetchStatus fetch_status_{};
+
+  // Set for good: what is read later was read before the deletion.
+  bool deleted_ = false;
 
   // Depth already requested from the service; unioned across callers so a
   // second, deeper request while a fetch is in flight is not lost.

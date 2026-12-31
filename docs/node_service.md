@@ -227,10 +227,14 @@ in anew, and its children were taken for read although nobody had asked for them
 - Another failure is not reported to the observers; a success is reported as a
   first read. A change the server reported meanwhile is read once the node is
   back (`NodeServiceImpl::RequestRefresh`).
+- A part that waits for its server fails as well once the other part has failed,
+  or a request for both would wait with it. Without a connection nothing is read again,
+  and the old failure is the answer.
 
-`ServiceNodeFetcher::FetchChildren` passes a `Bad_Timeout` of the one browse on
-as a failure. It used to take it for a node without children, which nothing
-would correct. Any other bad status of it still means no children.
+`ServiceNodeFetcher::FetchChildren` passes a `Bad_Timeout` or `Bad_Disconnected`
+of the one browse on as a `Bad_Timeout`. It used to take them for a node without
+children, which nothing would correct. Any other bad status of it still means no
+children.
 
 ## Testing
 

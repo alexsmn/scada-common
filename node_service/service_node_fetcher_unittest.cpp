@@ -181,11 +181,34 @@ TEST_F(ServiceNodeFetcherTest, RefetchKeepsWhatCannotBeRead) {
                 .status()
                 .code(),
             scada::StatusCode::Bad_Timeout);
-  // Nor is a node without children where they were not reached.
-  EXPECT_EQ(WaitAwaitable(executor_, failing.FetchChildren(node_id))
-                .status()
-                .code(),
-            scada::StatusCode::Bad_Timeout);
+}
+
+// A proxy says so of a server behind it, in a call that went through.
+TEST_F(ServiceNodeFetcherTest, ChildrenNotReachedAreNotNone) {
+  scada::StatusCode code = scada::StatusCode::Good;
+  ON_CALL(address_space_, Browse(testing::_, testing::_))
+      .WillByDefault([&code](scada::ServiceContext,
+                             std::vector<scada::BrowseDescription> inputs) {
+        return scada::MakeViewResult<scada::BrowseResult>(
+            std::vector<scada::BrowseResult>(inputs.size(),
+                                             {.status_code = code}));
+      });
+  EXPECT_CALL(address_space_, Browse(testing::_, testing::_))
+      .Times(testing::AnyNumber());
+  ServiceNodeFetcher fetcher{ServiceNodeFetcherContext{
+      .view_service_ = address_space_,
+      .attribute_service_ = address_space_.attribute_service_impl,
+      .service_context_ = {}}};
+
+  for (const scada::StatusCode not_reached :
+       {scada::StatusCode::Bad_Timeout, scada::StatusCode::Bad_Disconnected}) {
+    code = not_reached;
+    EXPECT_EQ(WaitAwaitable(executor_, fetcher.FetchChildren(
+                                           address_space_.kTestNode2Id))
+                  .status()
+                  .code(),
+              scada::StatusCode::Bad_Timeout);
+  }
 }
 
 TEST_F(ServiceNodeFetcherTest, RefetchBringsWhatChangedAndNoDuplicates) {
