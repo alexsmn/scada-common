@@ -291,6 +291,47 @@ TEST(ModelFrozenIds, NodeIdValues) {
   EXPECT_EQ(security::id::UserType_ProfileRevision.numeric_id(), 347u);
   EXPECT_EQ(security::id::Configurations_DeployConfiguration.numeric_id(),
             365u);
+  // AI assistants (ADR 0022).
+  EXPECT_EQ(security::id::AssistantType.numeric_id(), 15365u);
+  EXPECT_EQ(security::id::AssistantType_GetStatus.numeric_id(), 15366u);
+  EXPECT_EQ(security::id::AssistantType_SetAllowed.numeric_id(), 15367u);
+  EXPECT_EQ(security::id::AssistantType_CheckKey.numeric_id(), 15368u);
+  EXPECT_EQ(security::id::AssistantType_CreateKey.numeric_id(), 15369u);
+  EXPECT_EQ(security::id::AssistantType_ListKeys.numeric_id(), 15370u);
+  EXPECT_EQ(security::id::AssistantType_RevokeKey.numeric_id(), 15371u);
+  EXPECT_EQ(security::id::AssistantType_ListProposals.numeric_id(), 15372u);
+  EXPECT_EQ(security::id::AssistantType_ReadProposal.numeric_id(), 15373u);
+  EXPECT_EQ(security::id::AssistantType_ReadProposalDisplay.numeric_id(),
+            15374u);
+  EXPECT_EQ(security::id::AssistantType_AcceptConfiguration.numeric_id(),
+            15375u);
+  EXPECT_EQ(security::id::AssistantType_AcceptDisplay.numeric_id(), 15376u);
+  EXPECT_EQ(security::id::AssistantType_RejectProposal.numeric_id(), 15377u);
+  EXPECT_EQ(security::id::AssistantType_DeleteProposal.numeric_id(), 15378u);
+  EXPECT_EQ(security::id::AssistantWorkspaceType.numeric_id(), 15379u);
+  EXPECT_EQ(security::id::AssistantWorkspaceType_CreateProposal.numeric_id(),
+            15380u);
+  EXPECT_EQ(security::id::AssistantWorkspaceType_ListProposals.numeric_id(),
+            15381u);
+  EXPECT_EQ(security::id::AssistantWorkspaceType_ReadProposal.numeric_id(),
+            15382u);
+  EXPECT_EQ(
+      security::id::AssistantWorkspaceType_ReadProposalDisplay.numeric_id(),
+      15383u);
+  EXPECT_EQ(security::id::AssistantWorkspaceType_SaveChanges.numeric_id(),
+            15384u);
+  EXPECT_EQ(security::id::AssistantWorkspaceType_SaveDisplay.numeric_id(),
+            15385u);
+  EXPECT_EQ(security::id::AssistantWorkspaceType_RemoveDisplay.numeric_id(),
+            15386u);
+  EXPECT_EQ(security::id::AssistantWorkspaceType_DryRun.numeric_id(), 15387u);
+  EXPECT_EQ(security::id::AssistantWorkspaceType_SubmitProposal.numeric_id(),
+            15388u);
+  EXPECT_EQ(security::id::AssistantWorkspaceType_DeleteProposal.numeric_id(),
+            15389u);
+  EXPECT_EQ(security::id::AssistantType_ReadImportResult.numeric_id(), 15390u);
+  EXPECT_EQ(security::id::AssistantType_StartAccepting.numeric_id(), 15391u);
+  EXPECT_EQ(security::id::AssistantType_StopAccepting.numeric_id(), 15392u);
   // RoleSet is the NS0 standard node, kept hand-written.
   EXPECT_EQ(security::id::RoleSet.namespace_index(), NamespaceIndexes::NS0);
 

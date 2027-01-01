@@ -11,9 +11,37 @@
 #include "opcua/events/event_util.h"
 
 #include <any>
+#include <string>
+#include <string_view>
 #include <variant>
 
 namespace scada::opcua_bridge {
+
+namespace {
+
+// No configuration's name has a slash in it (kNoConfigurationChosen is one
+// slash alone).
+constexpr std::string_view kAssistantScopePrefix = "/assistant/";
+
+}  // namespace
+
+std::string ToSessionScope(const std::string& configuration,
+                           const std::string& assistant_key) {
+  return assistant_key.empty()
+             ? configuration
+             : std::string{kAssistantScopePrefix} + assistant_key;
+}
+
+std::string ConfigurationOfScope(const std::string& session_scope) {
+  return session_scope.starts_with(kAssistantScopePrefix) ? std::string{}
+                                                          : session_scope;
+}
+
+std::string AssistantKeyOfScope(const std::string& session_scope) {
+  return session_scope.starts_with(kAssistantScopePrefix)
+             ? session_scope.substr(kAssistantScopePrefix.size())
+             : std::string{};
+}
 
 opcua::ServiceContext ToOpcua(const scada::ServiceContext& c) {
   return opcua::ServiceContext{}
@@ -25,7 +53,7 @@ opcua::ServiceContext ToOpcua(const scada::ServiceContext& c) {
       .with_locale_ids(c.locale_ids())
       .with_on_behalf_of(ToOpcua(c.on_behalf_of()))
       .with_command_origin(ToOpcua(c.command_origin()))
-      .with_session_scope(c.configuration());
+      .with_session_scope(ToSessionScope(c.configuration(), c.assistant_key()));
 }
 scada::ServiceContext ToScada(const opcua::ServiceContext& c) {
   return scada::ServiceContext{}
@@ -37,7 +65,8 @@ scada::ServiceContext ToScada(const opcua::ServiceContext& c) {
       .with_locale_ids(c.locale_ids())
       .with_on_behalf_of(ToScada(c.on_behalf_of()))
       .with_command_origin(ToScada(c.command_origin()))
-      .with_configuration(c.session_scope());
+      .with_configuration(ConfigurationOfScope(c.session_scope()))
+      .with_assistant_key(AssistantKeyOfScope(c.session_scope()));
 }
 
 opcua::ReadValueId ToOpcua(const scada::ReadValueId& v) {

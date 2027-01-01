@@ -821,6 +821,27 @@ TEST(ServiceContextConversionTest, TheConfigurationIsTheSessionsScope) {
       "a");
 }
 
+// What an assistant's session may not do is known by this alone.
+TEST(ServiceContextConversionTest, AnAssistantsKeyIsTheSessionsScope) {
+  const scada::ServiceContext source =
+      scada::ServiceContext{}.with_assistant_key("k1");
+  const scada::ServiceContext received = ToScada(ToOpcua(source));
+  EXPECT_EQ(received.assistant_key(), "k1");
+  EXPECT_EQ(received.configuration(), "");
+
+  const scada::AuthenticationResult signed_in =
+      ToScada(ToOpcua(scada::AuthenticationResult{.assistant_key = "k1"}));
+  EXPECT_EQ(signed_in.assistant_key, "k1");
+  EXPECT_EQ(signed_in.configuration, "");
+  // Apart from the sessions of the key's user, and from those in a
+  // configuration.
+  EXPECT_NE(ToOpcua(source).session_scope(), "");
+  EXPECT_NE(ToSessionScope("k1", ""), ToSessionScope("", "k1"));
+  EXPECT_EQ(ToScada(ToOpcua(scada::ServiceContext{}.with_configuration("a")))
+                .assistant_key(),
+            "");
+}
+
 TEST(ServiceContextConversionTest, LocaleIdsRoundTripBothWays) {
   const std::vector<std::string> locales{"en", "ru", "de"};
   EXPECT_EQ(locales,

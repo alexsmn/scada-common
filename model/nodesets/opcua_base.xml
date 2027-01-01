@@ -405,4 +405,41 @@
     <Reference type="NS0.47" forward="true" target="SCADA.15263" targetClass="Method" />
     <Reference type="NS0.47" forward="true" target="SCADA.15264" targetClass="Method" />
   </Node>
+  <!-- What an engineer and an administrator do about AI assistants, and what an
+       assistant itself may call (security.xml, AssistantType and
+       AssistantWorkspaceType; scada::IsAssistantNode and
+       scada::IsAssistantWorkspaceNode say who may). They are in the namespace
+       of the object types for the reason given at ObjectTypesTransfer. -->
+  <Node id="OBJECT_TEMPLATE.Assistant" class="Object" typeDefinition="SCADA.15365" parent="NS0.85" parentReference="NS0.35" browseName="Assistant" displayName="Assistant">
+    <Reference type="NS0.40" forward="true" target="SCADA.15365" targetClass="ObjectType" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15366" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15367" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15368" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15369" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15370" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15371" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15372" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15373" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15374" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15375" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15376" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15377" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15378" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15390" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15391" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15392" targetClass="Method" />
+  </Node>
+  <Node id="OBJECT_TEMPLATE.AssistantWorkspace" class="Object" typeDefinition="SCADA.15379" parent="NS0.85" parentReference="NS0.35" browseName="AssistantWorkspace" displayName="AssistantWorkspace">
+    <Reference type="NS0.40" forward="true" target="SCADA.15379" targetClass="ObjectType" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15380" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15381" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15382" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15383" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15384" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15385" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15386" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15387" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15388" targetClass="Method" />
+    <Reference type="NS0.47" forward="true" target="SCADA.15389" targetClass="Method" />
+  </Node>
 </AddressSpace>

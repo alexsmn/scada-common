@@ -248,19 +248,31 @@ opcua::SessionConnectParams ToOpcua(const scada::SessionConnectParams&);
 scada::SessionConnectParams ToScada(const opcua::SessionConnectParams&);
 
 // --- authentication -----------------------------------------------------
+// The one name opcuapp keeps for what a session is limited to
+// (opcua::AuthenticationResult::session_scope): a hosted configuration, or an
+// assistant with its key. A session is never limited to both; given both, it is
+// the assistant's, which has the fewer rights. So an assistant does not take
+// the place of its user's own session, who may be allowed only one.
+std::string ToSessionScope(const std::string& configuration,
+                           const std::string& assistant_key);
+// What ToSessionScope() was given: one of the two is empty.
+std::string ConfigurationOfScope(const std::string& session_scope);
+std::string AssistantKeyOfScope(const std::string& session_scope);
+
 inline opcua::AuthenticationResult ToOpcua(
     const scada::AuthenticationResult& v) {
   return {.user_id = ToOpcua(v.user_id),
           .user_rights = v.user_rights,
           .multi_sessions = v.multi_sessions,
-          .session_scope = v.configuration};
+          .session_scope = ToSessionScope(v.configuration, v.assistant_key)};
 }
 inline scada::AuthenticationResult ToScada(
     const opcua::AuthenticationResult& v) {
   return {.user_id = ToScada(v.user_id),
           .user_rights = v.user_rights,
           .multi_sessions = v.multi_sessions,
-          .configuration = v.session_scope};
+          .configuration = ConfigurationOfScope(v.session_scope),
+          .assistant_key = AssistantKeyOfScope(v.session_scope)};
 }
 
 }  // namespace scada::opcua_bridge

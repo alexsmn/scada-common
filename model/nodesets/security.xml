@@ -456,4 +456,255 @@
       <Reference ReferenceType="HasModellingRule">i=11508</Reference>
     </References>
   </UAObject>
+  <!-- An external AI assistant (ADR 0022). Only the configuration server serves
+       the methods. Described in scada-server-framework/docs/assistant.md. The
+       one object of each type is in opcua_base.xml. -->
+  <UAObjectType NodeId="ns=1;i=15365" BrowseName="AssistantType" SymbolicName="AssistantType">
+    <DisplayName Locale="ru">ИИ-ассистент</DisplayName>
+    <DisplayName Locale="en">AI assistant</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
+    </References>
+  </UAObjectType>
+  <UAMethod NodeId="ns=1;i=15366" BrowseName="GetStatus" SymbolicName="AssistantType_GetStatus" ParentNodeId="ns=1;i=15365">
+    <DisplayName Locale="ru">Узнать, разрешены ли ассистенты</DisplayName>
+    <DisplayName Locale="en">Get status</DisplayName>
+    <Description>Takes nothing. Answers whether assistants are allowed on this server (Boolean).</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15365</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15367" BrowseName="SetAllowed" SymbolicName="AssistantType_SetAllowed" ParentNodeId="ns=1;i=15365">
+    <DisplayName Locale="ru">Разрешить или запретить ассистентов</DisplayName>
+    <DisplayName Locale="en">Allow or forbid assistants</DisplayName>
+    <Description>Takes whether assistants are allowed (Boolean). For administrators. Forbidding them ends their sessions and keeps the keys.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15365</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15368" BrowseName="CheckKey" SymbolicName="AssistantType_CheckKey" ParentNodeId="ns=1;i=15365">
+    <DisplayName Locale="ru">Проверить ключ</DisplayName>
+    <DisplayName Locale="en">Check a key</DisplayName>
+    <Description>For the servers of the site. Takes the id of a key (String) and the SHA-256 of its secret (String, hexadecimal), or an empty text to ask of the key alone. Answers whether it is good now (Boolean), whose it is (NodeId) and, with a secret's hash, the name that account signs in with (LocalizedText).</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15365</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15369" BrowseName="CreateKey" SymbolicName="AssistantType_CreateKey" ParentNodeId="ns=1;i=15365">
+    <DisplayName Locale="ru">Создать ключ</DisplayName>
+    <DisplayName Locale="en">Create a key</DisplayName>
+    <Description>Takes a name (LocalizedText) and when the key ends (DateTime). Answers its id and its secret (String). The secret is not kept and cannot be asked for again.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15365</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15370" BrowseName="ListKeys" SymbolicName="AssistantType_ListKeys" ParentNodeId="ns=1;i=15365">
+    <DisplayName Locale="ru">Получить список ключей</DisplayName>
+    <DisplayName Locale="en">List keys</DisplayName>
+    <Description>Takes nothing. Answers the caller's keys as arrays of one length: the ids (String), the names (LocalizedText), when each was created and when it ends (String, ISO 8601, UTC).</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15365</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15371" BrowseName="RevokeKey" SymbolicName="AssistantType_RevokeKey" ParentNodeId="ns=1;i=15365">
+    <DisplayName Locale="ru">Отозвать ключ</DisplayName>
+    <DisplayName Locale="en">Revoke a key</DisplayName>
+    <Description>Takes the id of one of the caller's keys (String). Ends the sessions opened with it.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15365</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15372" BrowseName="ListProposals" SymbolicName="AssistantType_ListProposals" ParentNodeId="ns=1;i=15365">
+    <DisplayName Locale="ru">Получить список предложений</DisplayName>
+    <DisplayName Locale="en">List proposals</DisplayName>
+    <Description>Takes nothing. Answers arrays of one length: the ids (String), the titles (LocalizedText), the states (Int32: 0 being prepared, 1 ready, 2 accepted, 3 rejected, 4 being accepted), the versions (String), whose they are (NodeId), when each was started and last changed (String, ISO 8601, UTC).</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15365</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15373" BrowseName="ReadProposal" SymbolicName="AssistantType_ReadProposal" ParentNodeId="ns=1;i=15365">
+    <DisplayName Locale="ru">Прочитать предложение</DisplayName>
+    <DisplayName Locale="en">Read a proposal</DisplayName>
+    <Description>Takes the id of a proposal (String). Answers its title (LocalizedText), state (Int32), version (String), whose it is (NodeId), when it was started and last changed (String); the configuration change (ByteString, a UANodeSetChanges, empty when there is none); whether that was accepted (Boolean); then three arrays of one length: the displays (NodeId), the versions they were started from (String, empty for a new display) and which were accepted (Boolean).</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15365</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15374" BrowseName="ReadProposalDisplay" SymbolicName="AssistantType_ReadProposalDisplay" ParentNodeId="ns=1;i=15365">
+    <DisplayName Locale="ru">Прочитать мнемосхему из предложения</DisplayName>
+    <DisplayName Locale="en">Read a display of a proposal</DisplayName>
+    <Description>Takes the id of a proposal (String) and a display in it (NodeId). Answers the contents (ByteString).</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15365</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15375" BrowseName="AcceptConfiguration" SymbolicName="AssistantType_AcceptConfiguration" ParentNodeId="ns=1;i=15365">
+    <DisplayName Locale="ru">Отметить изменение конфигурации принятым</DisplayName>
+    <DisplayName Locale="en">Mark the configuration change accepted</DisplayName>
+    <Description>Takes the id of a proposal being accepted (StartAccepting), its version (String) and the result of the import the caller made (ByteString), or an empty one when it is too long for a message. Changes nothing but the proposal. Answers the new version and the state (Int32), which is accepted once nothing is left. Refused with Bad_InvalidState when that is no longer its version.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15365</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15376" BrowseName="AcceptDisplay" SymbolicName="AssistantType_AcceptDisplay" ParentNodeId="ns=1;i=15365">
+    <DisplayName Locale="ru">Отметить мнемосхему принятой</DisplayName>
+    <DisplayName Locale="en">Mark a display accepted</DisplayName>
+    <Description>Takes the id of a ready proposal, its version (String) and a display in it (NodeId), which the caller saved as a draft. Changes nothing but the proposal. Answers the new version and the state (Int32). Refused with Bad_InvalidState when that is no longer its version.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15365</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15377" BrowseName="RejectProposal" SymbolicName="AssistantType_RejectProposal" ParentNodeId="ns=1;i=15365">
+    <DisplayName Locale="ru">Отклонить предложение</DisplayName>
+    <DisplayName Locale="en">Reject a proposal</DisplayName>
+    <Description>Takes the id of a ready proposal and its version (String). What was accepted of it stays accepted. Answers the new version. Refused with Bad_InvalidState when that is no longer its version.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15365</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15378" BrowseName="DeleteProposal" SymbolicName="AssistantType_DeleteProposal" ParentNodeId="ns=1;i=15365">
+    <DisplayName Locale="ru">Удалить предложение</DisplayName>
+    <DisplayName Locale="en">Delete a proposal</DisplayName>
+    <Description>Takes the id of a proposal and its version (String). Refused with Bad_InvalidState when that is no longer its version.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15365</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15390" BrowseName="ReadImportResult" SymbolicName="AssistantType_ReadImportResult" ParentNodeId="ns=1;i=15365">
+    <DisplayName Locale="ru">Прочитать результат импорта</DisplayName>
+    <DisplayName Locale="en">Read the import result</DisplayName>
+    <Description>Takes the id of a proposal (String). Answers the result of the import that AcceptConfiguration recorded (ByteString). Refused with Bad_NothingToDo when there is none.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15365</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15391" BrowseName="StartAccepting" SymbolicName="AssistantType_StartAccepting" ParentNodeId="ns=1;i=15365">
+    <DisplayName Locale="ru">Начать приём изменения</DisplayName>
+    <DisplayName Locale="en">Start accepting</DisplayName>
+    <Description>Takes the id of a ready proposal with a configuration change and its version (String). For a client about to import the change: until AcceptConfiguration or StopAccepting nobody else can start, and the assistant cannot change the proposal. Answers the new version. Refused with Bad_InvalidState when that is no longer its version.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15365</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15392" BrowseName="StopAccepting" SymbolicName="AssistantType_StopAccepting" ParentNodeId="ns=1;i=15365">
+    <DisplayName Locale="ru">Отказаться от начатого приёма</DisplayName>
+    <DisplayName Locale="en">Stop accepting</DisplayName>
+    <Description>Takes the id of a proposal being accepted and its version (String). It is ready again. For an import that failed, or a client that went away. Answers the new version. Refused with Bad_InvalidState when that is no longer its version.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15365</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAObjectType NodeId="ns=1;i=15379" BrowseName="AssistantWorkspaceType" SymbolicName="AssistantWorkspaceType">
+    <DisplayName Locale="ru">Рабочее место ИИ-ассистента</DisplayName>
+    <DisplayName Locale="en">AI assistant's workspace</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
+    </References>
+  </UAObjectType>
+  <UAMethod NodeId="ns=1;i=15380" BrowseName="CreateProposal" SymbolicName="AssistantWorkspaceType_CreateProposal" ParentNodeId="ns=1;i=15379">
+    <DisplayName Locale="ru">Начать предложение</DisplayName>
+    <DisplayName Locale="en">Start a proposal</DisplayName>
+    <Description>Takes a title (LocalizedText). Answers the id and the version of the new proposal (String).</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15379</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15381" BrowseName="ListProposals" SymbolicName="AssistantWorkspaceType_ListProposals" ParentNodeId="ns=1;i=15379">
+    <DisplayName Locale="ru">Получить список своих предложений</DisplayName>
+    <DisplayName Locale="en">List own proposals</DisplayName>
+    <Description>Takes nothing. Answers arrays of one length: the ids (String), the titles (LocalizedText), the states (Int32: 0 being prepared, 1 ready, 2 accepted, 3 rejected, 4 being accepted), the versions (String), whose they are (NodeId), when each was started and last changed (String, ISO 8601, UTC).</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15379</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15382" BrowseName="ReadProposal" SymbolicName="AssistantWorkspaceType_ReadProposal" ParentNodeId="ns=1;i=15379">
+    <DisplayName Locale="ru">Прочитать своё предложение</DisplayName>
+    <DisplayName Locale="en">Read an own proposal</DisplayName>
+    <Description>Takes the id of a proposal (String). Answers its title (LocalizedText), state (Int32), version (String), whose it is (NodeId), when it was started and last changed (String); the configuration change (ByteString, a UANodeSetChanges, empty when there is none); whether that was accepted (Boolean); then three arrays of one length: the displays (NodeId), the versions they were started from (String, empty for a new display) and which were accepted (Boolean).</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15379</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15383" BrowseName="ReadProposalDisplay" SymbolicName="AssistantWorkspaceType_ReadProposalDisplay" ParentNodeId="ns=1;i=15379">
+    <DisplayName Locale="ru">Прочитать мнемосхему из своего предложения</DisplayName>
+    <DisplayName Locale="en">Read a display of an own proposal</DisplayName>
+    <Description>Takes the id of a proposal (String) and a display in it (NodeId). Answers the contents (ByteString).</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15379</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15384" BrowseName="SaveChanges" SymbolicName="AssistantWorkspaceType_SaveChanges" ParentNodeId="ns=1;i=15379">
+    <DisplayName Locale="ru">Сохранить изменение конфигурации</DisplayName>
+    <DisplayName Locale="en">Save the configuration change</DisplayName>
+    <Description>Takes the id of a proposal, its version (String), its title (LocalizedText) and the configuration change (ByteString, a UANodeSetChanges, empty for none). A ready proposal is being prepared again. Answers the new version. Refused with Bad_InvalidState when that is no longer its version.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15379</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15385" BrowseName="SaveDisplay" SymbolicName="AssistantWorkspaceType_SaveDisplay" ParentNodeId="ns=1;i=15379">
+    <DisplayName Locale="ru">Сохранить мнемосхему в предложении</DisplayName>
+    <DisplayName Locale="en">Save a display in a proposal</DisplayName>
+    <Description>Takes the id of a proposal, its version (String), a display (NodeId), the version of the display it was started from (String, empty for a new one) and the contents (ByteString). Answers the new version of the proposal. Refused with Bad_InvalidState when that is no longer its version.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15379</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15386" BrowseName="RemoveDisplay" SymbolicName="AssistantWorkspaceType_RemoveDisplay" ParentNodeId="ns=1;i=15379">
+    <DisplayName Locale="ru">Убрать мнемосхему из предложения</DisplayName>
+    <DisplayName Locale="en">Remove a display from a proposal</DisplayName>
+    <Description>Takes the id of a proposal, its version (String) and a display in it (NodeId). Answers the new version. Refused with Bad_InvalidState when that is no longer its version.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15379</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15387" BrowseName="DryRun" SymbolicName="AssistantWorkspaceType_DryRun" ParentNodeId="ns=1;i=15379">
+    <DisplayName Locale="ru">Проверить изменение конфигурации</DisplayName>
+    <DisplayName Locale="en">Try the configuration change</DisplayName>
+    <Description>Takes the id of a proposal (String). Answers whether its configuration change could be applied now (Boolean) and the result document of the import's dry run (ByteString) and, when it could not, the error (String). Changes nothing.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15379</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15388" BrowseName="SubmitProposal" SymbolicName="AssistantWorkspaceType_SubmitProposal" ParentNodeId="ns=1;i=15379">
+    <DisplayName Locale="ru">Передать предложение инженеру</DisplayName>
+    <DisplayName Locale="en">Submit a proposal</DisplayName>
+    <Description>Takes the id of a proposal and its version (String). Answers the new version. Refused with Bad_InvalidState when that is no longer its version.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15379</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
+  <UAMethod NodeId="ns=1;i=15389" BrowseName="DeleteProposal" SymbolicName="AssistantWorkspaceType_DeleteProposal" ParentNodeId="ns=1;i=15379">
+    <DisplayName Locale="ru">Удалить своё предложение</DisplayName>
+    <DisplayName Locale="en">Delete an own proposal</DisplayName>
+    <Description>Takes the id of a proposal and its version (String). Refused with Bad_InvalidState when that is no longer its version.</Description>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=15379</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAMethod>
 </UANodeSet>
