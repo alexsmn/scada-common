@@ -1,3 +1,4 @@
+// ccache:disable -- __FILE__ below must stay an absolute path.
 #include "model/static_nodesets.h"
 
 namespace scada {

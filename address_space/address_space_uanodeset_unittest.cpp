@@ -1,3 +1,4 @@
+// ccache:disable -- __FILE__ below must stay an absolute path.
 // Regression guard for the static SCADA address space across the UANodeSet2
 // migration (see common/model/docs/uanodeset-migration.md). Loads the static
 // nodesets (via the format-detecting LoadStaticAddressSpace) and compares the
