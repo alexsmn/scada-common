@@ -1,8 +1,8 @@
 # OPC UA Module and Endpoint Design
 
 Status: Living reference
-Last verified against code: 2026-12-29, for `allowed_origins` only; the rest
-was not re-read then.
+Last verified against code: 2026-12-31, for how a subscription divides its
+notifications over messages; the rest was not re-read then.
 
 The server exposes two sibling OPC UA transport adapters over the same
 semantic core: a classic `opc.tcp://` UA Binary endpoint and a browser-facing
@@ -354,12 +354,12 @@ missed:
 - `OnBindResult`, when the item is gone or has been rebound — the delete could
   not release a binding that did not exist yet, so the create's own completion
   has to undo it. This mirrors the client-side orphan undo in
-  `ClientSubscription::SpawnCreateMonitoredItem`.
+  `ClientSubscription::FinishCreatingItem`.
 
 Dropping the `Item` alone is not enough, and the omission is invisible from
 either end: the server answers `DeleteMonitoredItems` with per-item `Good`
 (the erase from `items_` did succeed), it stops publishing that item, and the
-client's `ClientProtocolSubscription::DeleteMonitoredItem` reports the
+client's `ClientProtocolSubscription::DeleteMonitoredItems` reports the
 service-level result — so both sides agree the item is gone while the backend
 still holds it. On a tier this strands one `events::EventSource`, and with it
 one `EventRouter` subscription, per deleted item; the tier logs the
@@ -925,13 +925,18 @@ Covers the transport-independent per-subscription runtime, against a
   on one subscription at `queue_size` 1 all appear in a single response, and
   none is starved across repeated cycles. This is the S3 regression pinned:
   the shared `pending_notifications_` deque plus per-item trimming used to let
-  a subset monopolise the front while the rest never surfaced.
+  a subset monopolise the front while the rest never surfaced. An item whose
+  queue is full keeps its place for the new value, so the same holds when one
+  message cannot carry all items that change.
 - **`maxNotificationsPerPublish`** honoured when non-zero, with
   `moreNotifications` set and the remainder delivered by later publishes; zero
   means the client set no limit (Part 4 §5.13.2), not one per publish.
 - **the two bounds that fix implies.** `kMaxNotificationsPerPublishResponse`
   caps one response even when the client set no limit, with the remainder
-  reported through `moreNotifications` and delivered next publish;
+  reported through `moreNotifications` and delivered with the next Publish
+  request, without waiting for the publishing interval
+  ([Part 4 §5.14.1.2 State table, row 5](https://reference.opcfoundation.org/Core/Part4/v105/docs/5.14.1.2),
+  verified 2026-12-31), though after the keep-alives other subscriptions owe;
   `kMaxRetransmitQueueNotifications` counts NOTIFICATIONS rather than messages
   (equivalent only while a message held one notification — the property the fix
   removed), the queue never evicts to empty, and `Acknowledge` — which erases
