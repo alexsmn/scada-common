@@ -265,6 +265,10 @@ inline scada::StatusCode ToScada(opcua::StatusCode c) {
     case opcua::StatusCode::Bad_TimestampNotSupported:
     case opcua::StatusCode::Bad_AggregateListMismatch:
       return scada::StatusCode::Bad_HistoryOperationInvalid;
+    // A request larger than the server takes, which was not sent: it asks for
+    // too much at once, and the connection is fine.
+    case opcua::StatusCode::Bad_RequestTooLarge:
+      return scada::StatusCode::Bad_TooManyOperations;
     case opcua::StatusCode::Bad_InternalError:
       return scada::StatusCode::Bad;
     // A secured channel saw a replayed or out-of-order chunk and is being
